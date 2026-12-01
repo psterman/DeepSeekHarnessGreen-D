@@ -1,0 +1,21 @@
+# Cloudflare Pages _headers 文件模板
+# 纯文本格式，UTF-8 无 BOM
+# URL 路径前有 / 斜杠，header 行必须 2 空格缩进
+
+https://your-project.pages.dev/*
+  X-Robots-Tag: noindex
+
+# 静态资源目录不参与索引（防止 seed.json、样式/脚本残留片段被误收录）
+/assets/*
+  X-Robots-Tag: noindex
+
+# sitemap.xml Content-Type 覆盖（Cloudflare 默认返回 application/xml，GSC 某些版本只认 text/xml）
+/sitemap.xml
+  Content-Type: text/xml
+
+# （可选）给自定义域名加安全响应头
+# https://yourdomain.com/*
+#   X-Content-Type-Options: nosniff
+#   X-Frame-Options: SAMEORIGIN
+#   Referrer-Policy: strict-origin-when-cross-origin
+#   Permissions-Policy: camera=(), microphone=(), geolocation=()

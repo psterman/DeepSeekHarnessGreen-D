@@ -1,0 +1,699 @@
+{
+  "meta": {
+    "formatVersion": 2,
+    "seedGeneratedAt": "2026-10-25T09:25:04Z",
+    "seedSource": "GitHub API (per_page=30)",
+    "totalReleases": 46,
+    "note": "Static seed for offline fallback + HTML-embedded cards. Merged with runtime GitHub API response in app.js."
+  },
+  "releases": [
+    {
+      "tag_name": "v1.0.46",
+      "name": "v1.0.46 — 新增「技能中心」插件",
+      "published_at": "2026-10-24T07:46:43Z",
+      "body": "[中文](#cn-1.0.46) | [English](#en-1.0.46)\n\n<a id=\"cn-1.0.46\"></a>\n\n\n> 覆盖 1 个功能 commit + 站点/依赖同步，上一版本是 v1.0.45\n\n## 新增功能\n\n- **技能中心插件（dsh-skill-center）**：给 WebUI 补上官方缺失的技能管理入口，纯插件、零依赖、无构建步骤。\n  - **左侧栏「技能」入口**：打开中央「技能中心」页面，按 **官方技能（只读）/ 我的技能（可管理）/ 其他来源（只读）/ 已停用** 分组展示，支持搜索与 `SKILL.md` 预览。\n  - **聊天输入框「技能」选择器**：可搜索的技能列表，点选后把 `/name` 插入草稿，发送时走原生显式调用链路（出现 Instructions 卡片），不用手打斜杠。\n  - **个人技能管理**：新建、编辑保存（原子写）、停用 / 启用、删除（进回收站）、在文件管理器中打开目录；个人技能存 `runtime/dsh-home/skills`，与官方技能物理隔离，不复制、不改官方文件。\n  - **ZIP 导入**：支持一次导入多个技能（`<name>/SKILL.md`、根级 `SKILL.md`、单层包装目录、`skills/<name>/SKILL.md`、根级 `<name>.md`），兼容 TRAE / WorkBuddy 导出的压缩包（显式目录条目、`./` 前缀），也可把 ZIP 直接拖到页面上导入。\n  - **安全保障**：拒绝 zip-slip（绝对路径 / `..`）、ZIP 炸弹（压缩比 >200）、加密 ZIP、ZIP64、分卷与符号链接条目；单 `SKILL.md` ≤256KB、单 bundle ≤8MB / ≤200 文件；路由仅本机回环。\n  - **同名冲突**：默认失败；勾选「覆盖」后旧技能进回收站，同名官方技能需显式勾选「允许遮蔽」。\n\n## 技术架构\n\n- 双端插件包（`dsh.bundle.patch` + `dsh.client`），与绿色版其他内置插件一致：\n  - 宿主端 `lib/index.js` 注册 9 条 `/__dsh/skill-center/*` 路由，用 `ctx.skills` 读官方技能、用 Node `fs` 管理个人技能；\n  - 客户端 `lib/client.js` 注册 3 个插槽：`sidebar.panellist`（左侧入口）、`main`（中央页面）、`conversation.input.left`（输入框按钮与选择器）；\n  - 客户端不依赖任何 `@deepseek-ai/dsh-client-*` 包，样式使用 `--dsw-alias-*` 主题 token；插槽缺失时只 `console.warn` 跳过，不影响其他插件。\n\n## 内部改动（对外行为无变化）\n\n- 内置插件 `dsh-memory` / `dsh-session-rewind` 的 `@deepseek-ai/*` 依赖同步到宿主版本 `0.2.1-rc.3`（启动器自愈回写）。\n- 官网三语首页补充「技能中心」插件卡片，插件数量文案同步为 12 款。\n\n## 版本更新\n\n- GREEN_VERSION: 1.0.45 → 1.0.46\n\n## 升级建议\n\n- 绿色版覆盖安装即可；技能中心随包内置，安装环境后自动出现在左侧栏。\n- 个人技能保存在 `runtime/dsh-home/skills`，升级不会丢失；删除的技能在 `runtime/dsh-home/skill-center/trash/` 可手动恢复。\n\n\n<a id=\"en-1.0.46\"></a>\n\n\n> 1 feature commit plus site/dependency sync; previous version is v1.0.45\n\n## New Features\n\n- **Skill Center plugin (dsh-skill-center)**: fills the gap left by the official WebUI — a proper skill management entry, as a pure plugin with zero dependencies and no build step.\n  - **Left-sidebar \"Skills\" entry**: opens the central Skill Center page, grouped into **Official skills (read-only) / My skills (manageable) / Other sources (read-only) / Disabled**, with search and `SKILL.md` preview.\n  - **Composer \"Skills\" picker**: searchable list of user-invocable skills; clicking inserts `/name ` into the draft and sends through the native explicit-invocation path (Instructions card appears) — no need to type the slash manually.\n  - **Personal skill management**: create, edit and save (atomic write), disable / enable, remove (to trash), open the folder in the file manager. Personal skills live in `runtime/dsh-home/skills`, physically separated from official skills — nothing is copied and no official file is modified.\n  - **ZIP import**: import one or more skills at once (`<name>/SKILL.md`, root-level `SKILL.md`, single wrapper directory, `skills/<name>/SKILL.md`, root-level `<name>.md`), compatible with TRAE / WorkBuddy exports (explicit directory entries, `./` prefixes); you can also drop a ZIP onto the page.\n  - **Safety**: rejects zip-slip (absolute paths / `..`), ZIP bombs (compression ratio > 200), encrypted ZIPs, ZIP64, multi-volume and symlink entries; single `SKILL.md` ≤ 256KB, single bundle ≤ 8MB / ≤ 200 files; routes are loopback-only.\n  - **Name conflicts**: fail by default; with \"Overwrite\" the old skill goes to trash, and shadowing an official skill requires explicitly checking \"Allow shadowing\".\n\n## Technical Architecture\n\n- Dual-end plugin package (`dsh.bundle.patch` + `dsh.client`), consistent with the other bundled plugins:\n  - Host side `lib/index.js` registers 9 `/__dsh/skill-center/*` routes, reading official skills via `ctx.skills` and managing personal skills with Node `fs`;\n  - Client side `lib/client.js` registers 3 slots: `sidebar.panellist` (left entry), `main` (central page), `conversation.input.left` (composer button and picker);\n  - The client imports no `@deepseek-ai/dsh-client-*` packages and styles itself with `--dsw-alias-*` theme tokens; if a slot is missing it only logs `console.warn` and skips, without affecting other plugins.\n\n## Internal Changes (no user-visible behavior change)\n\n- Bundled plugins `dsh-memory` / `dsh-session-rewind` have their `@deepseek-ai/*` dependencies synced to the host version `0.2.1-rc.3` (launcher self-healing rewrite).\n- The trilingual site home page now includes a Skill Center plugin card, and the plugin-count copy is updated to 12.\n\n## Version Bump\n\n- GREEN_VERSION: 1.0.45 → 1.0.46\n\n## Upgrade Notes\n\n- Green edition: overwrite install is sufficient. Skill Center ships bundled and appears in the left sidebar after the environment is installed.\n- Personal skills are kept in `runtime/dsh-home/skills` and survive upgrades; removed skills can be recovered manually from `runtime/dsh-home/skill-center/trash/`.\n",
+      "html_url": "https://github.com/LiuJunheng/DeepSeekHarnessGreen/releases/tag/v1.0.46",
+      "assets": [
+        {
+          "name": "DSH-GreenPortable-v1.0.46.zip",
+          "browser_download_url": "https://github.com/LiuJunheng/DeepSeekHarnessGreen/releases/download/v1.0.46/DSH-GreenPortable-v1.0.46.zip",
+          "size": 19233878
+        }
+      ],
+      "draft": false,
+      "prerelease": false
+    },
+    {
+      "tag_name": "v1.0.45",
+      "name": "v1.0.45 — 适配 dsh 0.2.1-rc.2 + 局域网认证修复",
+      "published_at": "2026-10-17T21:51:46Z",
+      "body": "[中文](#cn-1.0.45) | [English](#en-1.0.45)\n\n<a id=\"cn-1.0.45\"></a>\n\n\n> 覆盖 3 个 commit（另含本次未提交修复）/ 上一版本 v1.0.44\n\n## 新增功能\n\n- **升级前自动备份开关**：常规设置新增「升级 DSH 前自动备份」（默认开启）。关闭后升级不再生成 `runtime/backup` 旧版备份，适合磁盘紧张或习惯手动备份的用户；关闭时升级确认框与完成提示会同步改为「未备份」文案。\n- **推荐插件新增 `dsh-context`**：可在 WebUI 面板实时查看当前会话上下文的 token 构成与历史变化。\n\n## 修复\n\n- **适配 dsh 0.2.1-rc.2，局域网模式重新可用**：\n  - 官方新版把 `--host 0.0.0.0` 的放开点改成两道 wildcard 校验（`dsh-web-app` 命令行 + `dsh-host-webserver` 配置），旧补丁失效会导致局域网模式直接启动失败。现已同时适配两道校验。\n  - 官方新版不再自动把本机局域网 IP 加入 `trustedHosts`。启动器现在会在「受信任主机」留空时自动追加 `--trusted-host`；填写后仍只信任填写的地址。\n  - 修复 Chrome 150+ 无端口 Origin 导致 `/api` 全 403 的补丁锚点，在新版 dsh 下继续生效。\n- **局域网模式认证地址缺少 token**：新版 dsh 会先打印一行 `dsh web: listening on 0.0.0.0 ...`，旧解析逻辑误取该行，导致服务地址与局域网地址都不带 `?token=`，打开即 401。现已改为从后往前查找带 token 的地址。\n- **桌面版无法跳转 DeepSeek 账号扫码页**：WebView2 不支持 `window.open`，现统一转交系统浏览器打开，登录后可正常回调。\n- **用量统计余额**：改为 API Key 优先、DeepSeek 账号登录兜底；只登录账号未配置 Key 时余额卡片也能显示。\n\n## 优化\n\n- 「清理更新缓存」与「清理版本备份」文案区分，避免误删。\n- 内置插件 peer 依赖同步到 dsh 0.2.1-rc.2。\n\n## 版本更新\n\n- GREEN_VERSION: 1.0.44 → 1.0.45\n\n## 升级建议\n\n- 绿色版覆盖安装即可，设置与会话不受影响。\n- 局域网模式建议以管理员身份运行一次启动器，让防火墙规则生效；受信任主机留空 = 自动信任本机全部局域网 IP。\n- 如果仍停留在旧版 dsh 核心，本次改动同样兼容，不需要额外操作。\n\n\n<a id=\"en-1.0.45\"></a>\n\n\n> Covers 3 commits (plus the uncommitted fixes in this release) / previous version v1.0.44\n\n## New Features\n\n- **Auto-backup toggle before DSH upgrades**: General Settings now has \"Auto-backup before upgrading DSH\" (enabled by default). When disabled, upgrades no longer create a `runtime/backup` copy — useful when disk space is tight or you prefer manual backups. The upgrade confirmation and completion dialogs switch to \"no backup\" wording accordingly.\n- **New recommended plugin `dsh-context`**: inspect the current session's context token composition and history in a WebUI panel.\n\n## Bug Fixes\n\n- **DSH 0.2.1-rc.2 compatibility — LAN mode works again**:\n  - The official release moved the `--host 0.0.0.0` allowance into two wildcard guards (CLI in `dsh-web-app` and config schema in `dsh-host-webserver`). The old patch no longer matched, so LAN mode failed to start. Both guards are now handled.\n  - The official release no longer adds local LAN IPs to `trustedHosts` automatically. The launcher now appends `--trusted-host` for every local LAN IPv4 when the Trusted Hosts field is empty; when you fill it in, only the listed addresses are trusted.\n  - Updated the Origin comparison patch anchor, so the Chrome 150+ port-less Origin issue no longer causes `/api` to return 403 on the new dsh.\n- **Missing token in LAN mode URLs**: the new dsh prints `dsh web: listening on 0.0.0.0 ...` before the real URL. The old parser picked that line, so both the service URL and LAN URLs had no `?token=` and opened with 401. The parser now scans backwards for the URL that actually carries a token.\n- **Desktop app could not open the DeepSeek account QR page**: WebView2 does not support `window.open`; the launcher now hands these links to the system browser, and OAuth callback completes normally.\n- **Usage-stats balance**: API Key is tried first, with DeepSeek account login as fallback. The balance card now works when only an account is signed in and no API Key is configured.\n\n## Improvements\n\n- Clearer wording that distinguishes \"Clear Update Cache\" from \"Clear Version Backups\".\n- Bundled plugin peer dependencies synced to dsh 0.2.1-rc.2.\n\n## Version Bump\n\n- GREEN_VERSION: 1.0.44 → 1.0.45\n\n## Upgrade Notes\n\n- Green edition: overwrite install is sufficient; your settings and sessions are preserved.\n- LAN mode: run the launcher as administrator once so the firewall rule can be created. Leaving Trusted Hosts empty auto-trusts all local LAN IPs.\n- If you are still on an older dsh core, these changes remain compatible — no extra action needed.\n",
+      "html_url": "https://github.com/LiuJunheng/DeepSeekHarnessGreen/releases/tag/v1.0.45",
+      "assets": [
+        {
+          "name": "DSH-GreenPortable-v1.0.45.zip",
+          "browser_download_url": "https://github.com/LiuJunheng/DeepSeekHarnessGreen/releases/download/v1.0.45/DSH-GreenPortable-v1.0.45.zip",
+          "size": 19192968
+        }
+      ],
+      "draft": false,
+      "prerelease": false
+    },
+    {
+      "tag_name": "v1.0.44",
+      "name": "v1.0.44 — 官方侧栏增强版 + 模态对话框最小化恢复",
+      "published_at": "2026-09-29T14:05:31Z",
+      "body": "[中文](#cn-1.0.44) | [English](#en-1.0.44)\n\n<a id=\"cn-1.0.44\"></a>\n\n\n> 覆盖 8 个 commit / 26 个文件 / +2133 -98 行，上一版本是 v1.0.43\n\n## 新增功能\n\n- **官方右侧栏增强插件（dsh-sidebar-extend）**：不再自建第二列侧栏外壳，改为注册官方右侧栏 tab 类型。以 extension 档接管官方内置文件树（支持任意路径上溯浏览 / 路径框跳转 / 右键 @引用·编辑·另存为·复制路径），并新增官方没有的「文本编辑」tab 类型。折叠 / 分栏 / 浮窗 / 全屏 / 按会话持久化布局全部由官方容器负责。**默认启用**。\n- **内置插件 `launcher.defaultDisabled` 标记**：插件可在 package.json 声明 `\"launcher\": { \"defaultDisabled\": true }`，绿色版第一次安装该插件时自动加入停用列表。已用于旧版侧栏（默认停用，插件管理界面手动启用）。\n\n## 修复\n\n- **模态对话框持有 `grab_set()` 时最小化再点任务栏图标无反应**：绿色版检查更新、安装环境等操作会弹出模态对话框；Windows 下这种对话框会吞掉 `SC_RESTORE` 消息。修复方案：弹框前先恢复主窗口 + 对话框统一登记显式提升显示层级 + 包装原生 messagebox 走同一恢复逻辑。\n- **dsh-file-browser / dsh-media-background 浮动弹窗与官方右栏互相遮挡**：改读官方 `data-sidebar-right-*` 属性计算避让空间，修复后弹窗能正确避开官方右栏容器。\n\n## 技术架构\n\n- **侧栏插件重构**：原 dsh-sidebar-lite 自建第二列侧栏（注入 `document.body` portal + `#root` 的 `margin-right` 硬让位），折叠/分栏/浮窗全靠自研，且与官方 header、下载按钮、分栏打架。重构后作为官方右侧栏（`dsh-client-ui-sidebar-right`）的 tab 类型提供者：① `ctx.sidebarRightTabs.register({ kind: \"files\", priority: \"extension\" })` 接管文件树；② 注册 `sidebar.right.pane.tab` 插槽注入正文。官方容器已内置浏览器、终端、预览 tab，不再重复实现。\n\n## 版本更新\n\n- GREEN_VERSION: 1.0.43 → 1.0.44\n\n## 升级建议\n\n- 绿色版覆盖安装即可；侧边栏插件为默认启用，旧版 dsh-sidebar-lite 已恢复但默认停用（需对比测试可在插件管理界面手动启用）。\n- 绿色版 zip 内含插件已自动同步到 DSH 0.2.0-rc.2 核心依赖。\n\n\n<a id=\"en-1.0.44\"></a>\n\n\n> Covers 8 commits / 26 files / +2133 -98 lines, previous version v1.0.43\n\n## New Features\n\n- **Official sidebar-right tab type plugin (dsh-sidebar-extend)**: Instead of self-building a second sidebar shell, this plugin registers as a tab type provider for the official right sidebar. It takes over the official file tree with `priority: \"extension\"` (free browsing anywhere / path box / right-click @reference, edit, save-as, copy path) and adds a new text-editing tab type that the official sidebar does not have. Fold, split, float, fullscreen, and per-session layout persistence are all handled by the official container. **Enabled by default**.\n- **`launcher.defaultDisabled` flag for bundled plugins**: Plugins can declare `\"launcher\": { \"defaultDisabled\": true }` in their package.json. When the green launcher installs the plugin for the first time, it automatically adds it to the disabled list. Used by the legacy sidebar plugin (disabled by default — manual enable via Plugin Manager).\n\n## Bug Fixes\n\n- **Modal dialog with `grab_set()` does not restore after minimize + taskbar click**: The launcher shows modal dialogs during update checks, environment installation, etc. On Windows these dialogs swallow `SC_RESTORE` messages, causing the main window to stay hidden forever when the user clicks the taskbar icon. Fixed by: (1) restoring the main window before showing any modal, (2) registering each dialog and explicitly raising it, (3) wrapping the native tkinter `messagebox` to go through the same restore path.\n- **Floating popups from dsh-file-browser / dsh-media-background overlap the official right sidebar**: Fixed by reading the official `data-sidebar-right-*` attributes for proper offset calculation.\n\n## Technical Architecture\n\n- **Sidebar plugin refactor**: The old dsh-sidebar-lite injected a second sidebar column (portal on `document.body` + `#root margin-right` hard shift), with self-built fold/split/float logic that always conflicted with the official header, download button, and split panels. Refactored as an official right-sidebar (`dsh-client-ui-sidebar-right`) tab type provider: ① `ctx.sidebarRightTabs.register({ kind: \"files\", priority: \"extension\" })` takes over the file tree; ② registers to `sidebar.right.pane.tab` slot for content injection. The official sidebar already provides browser, terminal, and preview tabs — no need to reimplement.\n\n## Version Bump\n\n- GREEN_VERSION: 1.0.43 → 1.0.44\n\n## Upgrade Notes\n\n- Green edition: overwrite install is sufficient.\n- The new sidebar plugin is enabled by default. The legacy dsh-sidebar-lite is preserved but disabled — enable manually via Plugin Manager if you want to compare.\n- Bundled plugins auto-synced to DSH 0.2.0-rc.2 core dependencies in this release.\n",
+      "html_url": "https://github.com/LiuJunheng/DeepSeekHarnessGreen/releases/tag/v1.0.44",
+      "assets": [
+        {
+          "name": "DSH-GreenPortable-v1.0.44.zip",
+          "browser_download_url": "https://github.com/LiuJunheng/DeepSeekHarnessGreen/releases/download/v1.0.44/DSH-GreenPortable-v1.0.44.zip",
+          "size": 19164857
+        }
+      ],
+      "draft": false,
+      "prerelease": false
+    },
+    {
+      "tag_name": "v1.0.43",
+      "name": "v1.0.43 — 修正 3 份插件文档与代码不符 + 内部清理",
+      "published_at": "2026-09-24T14:13:10Z",
+      "body": "[中文](#cn-1.0.43) | [English](#en-1.0.43)\n\n<a id=\"cn-1.0.43\"></a>\n\n\n> 覆盖 3 个 commit / 12 个文件 / +69 -264 行, 上一版本是 v1.0.42。\n\n## 修复\n\n- **修正 dsh-rules README 的默认值错误（直接影响使用判断）**: 文档写 `enabled: true`（排查步骤也说\"确认 `enabled: true`\"），但代码默认是 **`false`** —— 规则会占 system prompt token，故默认关闭。照旧文档，用户会以为规则已生效、而实际没生效却查不出原因。已改为准确说明，并补上\"在 WebUI 开关里打开\"\n- **修正 dsh-session-import README 的接口名错误**: 文档写的路由前缀是 `session-import`、守卫头是 `X-DSH-Session-Import`，代码实际是 **`session-transfer`** 前缀 + `X-DSH-Session-Transfer: 1`。按旧文档做二次开发或排查会直接 404 / 403\n- **修正 dsh-memory README 的多处不符**: ① 文档说\"每次请求前自动注入最近 **4** 条\"、\"`autoRecall: true`\" —— 代码实际默认 **`false`**、条数 **6**；② 文档说注册 **5** 个路由 —— 实际 **6** 个（补上 `/__dsh/memory/config`）；③ WebUI 的**三个开关**（自动记录 / 自动注入 / 跨会话加载）文档未提及；④ 配置块补上 v3.1 / v4 新增字段（`autoRemember`、`crossSessionRecall`、`assistantMessage`、`toolResult`、`useSummarize`）\n\n## 内部改动（无功能变化）\n\n- 清理 **7 处零引用死代码**（共 250 行）：dsh-file-browser 与 dsh-sidebar-lite 里「@ 文件引用」功能的**旧版兼容实现**（`insertReferenceIntoInputCompat`、`formatMention` 等）—— 该功能现已迁移到官方 `slash/input-insert-reference` 事件管线，旧兼容函数废弃但一直没删；另有 dsh-usage-stats 里一个未被调用的解码函数\n- 其余 **7 份插件 README** 已逐份核对（路由表、配置默认值、工具清单、tools/ 脚本），与代码一致\n- `_heal_after_core_upgrade` 的 docstring 异常语义描述改为与代码一致（原表述偏乐观，会误导维护者）\n\n## 版本更新\n\n- GREEN_VERSION: 1.0.42 → 1.0.43\n\n## 升级建议\n\n- 绿色版覆盖安装即可\n- **如果你在用 dsh-rules**（用户规则注入）：请到「设置 → 规则」确认开关是否已打开 —— 它默认是关闭的，若此前照文档以为\"已生效\"，实际并未注入\n\n\n<a id=\"en-1.0.43\"></a>\n\n\n> Covers 3 commits / 12 files / +69 -264 lines, previous version is v1.0.42.\n\n## Bug Fixes\n\n- **Fixed a wrong default in dsh-rules README (directly affects usage judgment)**: the doc said `enabled: true` (the troubleshooting steps also said \"confirm `enabled: true`\"), but the code default is **`false`** — rules consume system prompt tokens, so they are off by default. Following the old doc, users would assume their rules were active when they actually were not, with no clue why. Now accurately documented, with a note to enable it via the WebUI switch\n- **Fixed wrong interface names in dsh-session-import README**: the doc listed the route prefix `session-import` and guard header `X-DSH-Session-Import`, while the code actually uses the **`session-transfer`** prefix + `X-DSH-Session-Transfer: 1`. Following the old doc would result in 404 / 403\n- **Fixed several mismatches in dsh-memory README**: ① the doc said \"auto-injects the latest **4** memories before each request\" and `autoRecall: true` — the code default is **`false`** with limit **6**; ② the doc said **5** routes were registered — actually **6** (added `/__dsh/memory/config`); ③ the WebUI's **three switches** (auto-record / auto-inject / cross-session) were undocumented; ④ the config block now includes the v3.1 / v4 fields (`autoRemember`, `crossSessionRecall`, `assistantMessage`, `toolResult`, `useSummarize`)\n\n## Internal Changes (no behavior change)\n\n- Removed **7 dead functions** (250 lines) that were never called: the **legacy compatibility implementations** of the \"@ file reference\" feature in dsh-file-browser and dsh-sidebar-lite (`insertReferenceIntoInputCompat`, `formatMention`, and friends) — the feature now goes through the official `slash/input-insert-reference` event pipeline, but the old helpers had been left behind; plus one unused decoder in dsh-usage-stats\n- The other **7 plugin READMEs** were verified one by one (route tables, config defaults, tool lists, tools/ scripts) and match the code\n- The `_heal_after_core_upgrade` docstring's exception semantics were corrected to match the code (the old wording was overly optimistic and could mislead maintainers)\n\n## Version Bump\n\n- GREEN_VERSION: 1.0.42 → 1.0.43\n\n## Upgrade Notes\n\n- Green edition: overwrite install is sufficient\n- **If you use dsh-rules** (user-rule injection): please check whether the switch is enabled under Settings → Rules — it is off by default, so if you assumed it was active based on the old doc, your rules were not being injected\n",
+      "html_url": "https://github.com/LiuJunheng/DeepSeekHarnessGreen/releases/tag/v1.0.43",
+      "assets": [
+        {
+          "name": "DSH-GreenPortable-v1.0.43.zip",
+          "browser_download_url": "https://github.com/LiuJunheng/DeepSeekHarnessGreen/releases/download/v1.0.43/DSH-GreenPortable-v1.0.43.zip",
+          "size": 19122273
+        }
+      ],
+      "draft": false,
+      "prerelease": false
+    },
+    {
+      "tag_name": "v1.0.42",
+      "name": "v1.0.42 — 支持 DSH v0.1.7 语言设置新机制 + 内部清理",
+      "published_at": "2026-09-23T14:50:03Z",
+      "body": "[中文](#cn-1.0.42) | [English](#en-1.0.42)\n\n<a id=\"cn-1.0.42\"></a>\n\n\n> 覆盖 4 个 commit / 12 个文件 / +171 -168 行, 上一版本是 v1.0.41。\n\n## 新增功能\n\n- **支持 DSH v0.1.7 的语言设置新机制**: 官方 v0.1.7 起废弃了 `settings.yaml` 的 `locale.preference` 字段, 改用 Cordis patch 机制。启动器 `_apply_language_preference()` 已改为写 `profile/cordis.patch.yml` 的 locale patch entry (`id=locale`, `config.preference`), 用 PyYAML 安全解析、保留文件原有前导注释、并与官方原生 patch 共存\n  - 影响面: 旧版启动器配 DSH v0.1.7 时语言偏好不会生效, 本次一并解决\n- **PyYAML 缺失兜底**: 内置 Python 已装 PyYAML; EXE 打包版若漏收集, 现在只记日志不崩主流程\n\n## 内部改动 (对外行为无变化)\n\n- 删除 76 行零引用死代码: `_npm_view` / `_write_i18n_bridge_to_plugins` / `switch_src` / `_tray_log` 及其 11 处调用等\n- 删除 3 条废弃 i18n 词条 (`green_update.detected_title` / `detected_msg` / `failed_title`) 与无效配置键 `dsh_heap_limit_mb`\n- **不再往程序根目录写 `tray_menu.log`**: 该托盘诊断日志属调试期临时产物, 已整体移除 (此前每次托盘操作都会追加写该文件)\n- 内置插件 `dsh-memory` / `dsh-session-rewind` 的 `@deepseek-ai/*` 依赖同步到宿主版本 (0.1.7-rc.1)\n- 两个 exe 已重建\n\n## 版本更新\n\n- GREEN_VERSION: 1.0.41 → 1.0.42\n\n## 升级建议\n\n- 绿色版覆盖安装即可\n- 若你曾手动在 `settings.yaml` 里配过语言偏好, 升级 dsh 到 v0.1.7 后启动器会自动迁移到 `cordis.patch.yml`, 无需手动处理\n\n\n<a id=\"en-1.0.42\"></a>\n\n\n> Covers 4 commits / 12 files / +171 -168 lines, previous version is v1.0.41.\n\n## New Features\n\n- **Support for DSH v0.1.7's new language settings mechanism**: DSH v0.1.7 deprecated the `locale.preference` field in `settings.yaml` in favor of the Cordis patch mechanism. The launcher's `_apply_language_preference()` now writes a locale patch entry (`id=locale`, `config.preference`) into `profile/cordis.patch.yml`, using safe PyYAML parsing, preserving the file's leading comments, and coexisting with official native patches\n  - Impact: with the older launcher running DSH v0.1.7, the language preference would not take effect — resolved in this release\n- **PyYAML-missing fallback**: The bundled Python already ships PyYAML; if a packaged EXE fails to collect it, the launcher now only logs a warning instead of crashing the main flow\n\n## Internal Changes (no user-visible behavior change)\n\n- Removed 76 lines of zero-reference dead code: `_npm_view` / `_write_i18n_bridge_to_plugins` / `switch_src` / `_tray_log` and its 11 call sites, etc.\n- Removed 3 obsolete i18n entries (`green_update.detected_title` / `detected_msg` / `failed_title`) and the unused config key `dsh_heap_limit_mb`\n- **No longer writes `tray_menu.log` into the program root**: this tray diagnostic log was a temporary artifact from tray debugging and has been removed entirely (previously every tray action appended to it)\n- Bundled plugins `dsh-memory` / `dsh-session-rewind` have their `@deepseek-ai/*` dependencies synced to the host version (0.1.7-rc.1)\n- Both EXEs rebuilt\n\n## Version Bump\n\n- GREEN_VERSION: 1.0.41 → 1.0.42\n\n## Upgrade Notes\n\n- Green edition: overwrite install is sufficient\n- If you manually configured a language preference in `settings.yaml`, the launcher migrates it to `cordis.patch.yml` automatically after upgrading DSH to v0.1.7 — no manual action needed\n",
+      "html_url": "https://github.com/LiuJunheng/DeepSeekHarnessGreen/releases/tag/v1.0.42",
+      "assets": [
+        {
+          "name": "DSH-GreenPortable-v1.0.42.zip",
+          "browser_download_url": "https://github.com/LiuJunheng/DeepSeekHarnessGreen/releases/download/v1.0.42/DSH-GreenPortable-v1.0.42.zip",
+          "size": 19121703
+        }
+      ],
+      "draft": false,
+      "prerelease": false
+    },
+    {
+      "tag_name": "v1.0.41",
+      "name": "v1.0.41 — 用量统计插件升级：官方价自动同步 + 峰谷计费 + 今日消耗 + 180 天热力图",
+      "published_at": "2026-09-21T15:24:21Z",
+      "body": "[中文](#cn-1.0.41) | [English](#en-1.0.41)\n\n<a id=\"cn-1.0.41\"></a>\n\n\n> 覆盖 4 个 commit / 6 个文件 / +991 -108 行, 上一版本是 v1.0.40。\n\n## 新增功能（dsh-usage-stats 用量统计插件）\n\n- **官方价自动同步**: 后端首次访问、或前端「刷新官方价格」时, 实时拉取 DeepSeek 官方定价页并解析, 失败静默回退内置表, 官方改价不再需要手工维护\n- **峰谷计费**: 按每条消息的计费时刻区分高峰/低谷档（高峰=低谷 2 倍; 周末全天低谷）, 估算费用更贴近真实账单\n- **今日消耗卡**: 设置页顶部展示今日（北京时区）总消耗——费用/输入/输出/缓存/推理/调用数, 并标注当前处于高峰还是低谷时段\n- **近 180 天消耗热力图**: GitHub 风格热力图, 按自然周对齐（周日为列首, 日期连续不错位）、空格子也有细边框清晰可分、支持横向滚动、悬停显示日期+费用+tokens、顶部标注月份\n\n## 修复\n\n- **修复消息行「本次token / 费用 / 余额」在升级官方 v0.1.6 后静默不显示**: turnTail 已从 chain 型改为 list 型插槽, 注册必须带 id, 缺 id 会被 SlotErrorBoundary 吞掉导致组件不渲染; 同时兼容了 owner 结构从 `matched.turn` 到 `turn` 对象的变更\n- **修复热力图日期排序错位**: 原\"每满 7 个切一列\"会把自然周从周中切开（日期跳跃）, 改为按自然周对齐\n\n## 技术架构\n\n- 官方定价页零依赖正则解析（高峰/低谷两档三桶）, 8 秒超时静默降级, 不阻塞任何页面功能\n- 峰谷判定: 高峰窗口北京周一至周五 9:00-12:00 / 14:00-18:00, 周末全谷（2026-08-22T16:00Z 生效）\n- 价格表 localStorage key 升级 v4→v5（两档结构）, 旧表不影响新默认值\n\n## 版本更新\n\n- GREEN_VERSION: 1.0.40 → 1.0.41\n\n## 升级建议\n\n- 绿色版覆盖安装即可\n- 升级后建议在 设置 → 用量统计 点一次「刷新官方价格」拉取最新官方价\n\n\n<a id=\"en-1.0.41\"></a>\n\n\n> Covers 4 commits / 6 files / +991 -108 lines, previous version is v1.0.40.\n\n## New Features (dsh-usage-stats plugin)\n\n- **Official price auto-sync**: Backend fetches and parses the DeepSeek official pricing page on first access, or when the user clicks \"Refresh Official Price\"; silently falls back to built-in table on failure, no manual price maintenance needed\n- **Peak/Off-Peak billing**: Each message is billed at the correct tier based on its timestamp (peak = 2x off-peak; weekends are all off-peak), estimates now closer to the real bill\n- **Today consumption card**: Shows today's total consumption (Beijing time) at the top of the settings page — cost/input/output/cache/reasoning/call count, and marks whether the current time is in peak or off-peak hours\n- **180-day consumption heatmap**: GitHub-style heatmap aligned by natural week (Sunday start, continuous dates), empty cells still have thin borders making each grid visible, horizontally scrollable, hover shows date+cost+tokens, month labels on top\n\n## Fixes\n\n- **Fix message-line \"this-turn token / cost / balance\" silently disappearing after upgrading to official v0.1.6**: turnTail changed from a chain slot to a list slot; registration must include an id, otherwise SlotErrorBoundary swallows the error and the component doesn't render. Also made compatible with the owner structure change from `matched.turn` to a `turn` object\n- **Fix heatmap date ordering**: the old \"split a column every 7 cells\" logic cut natural weeks mid-week (dates jumped); now aligned by natural week\n\n## Technical Architecture\n\n- Official pricing page parsed with zero-dependency regex (peak/off-peak two tiers × three buckets), 8s timeout with silent fallback, never blocks any page functionality\n- Peak detection: peak windows Beijing Mon–Fri 9:00-12:00 / 14:00-18:00, weekends all off-peak (effective 2026-08-22T16:00Z)\n- Price table localStorage key upgraded v4→v5 (two-tier structure), old table doesn't shadow new defaults\n\n## Version Bump\n\n- GREEN_VERSION: 1.0.40 → 1.0.41\n\n## Upgrade Notes\n\n- Green edition: overwrite install is sufficient\n- After upgrading, click \"Refresh Official Price\" once in Settings → Usage Stats to pull the latest official prices\n",
+      "html_url": "https://github.com/LiuJunheng/DeepSeekHarnessGreen/releases/tag/v1.0.41",
+      "assets": [
+        {
+          "name": "DSH-GreenPortable-v1.0.41.zip",
+          "browser_download_url": "https://github.com/LiuJunheng/DeepSeekHarnessGreen/releases/download/v1.0.41/DSH-GreenPortable-v1.0.41.zip",
+          "size": 18700035
+        }
+      ],
+      "draft": false,
+      "prerelease": false
+    },
+    {
+      "tag_name": "v1.0.40",
+      "name": "v1.0.40 — 插件更新检查自愈 + npm registry 直连",
+      "published_at": "2026-09-17T17:15:03Z",
+      "body": "[中文](#cn-1.0.40) | [English](#en-1.0.40)\n\n<a id=\"cn-1.0.40\"></a>\n\n\n> 覆盖 12 个 commit / 34 个文件 / +2605 -940 行, 上一版本是 v1.0.39。\n\n## 新增功能\n\n- **插件管理窗口支持第三方插件检查更新与批量更新**: 刷新按钮自动并发 8 线程查 npm registry, 有更新的第三方插件名字前加 ★ 标记 + 整行红色; 更新选中按钮会自动检查再更新, 内置插件自动过滤 (10 个随绿色版走不显示 ★)\n- **npm 查询全链路改用 HTTP GET registry JSON**: 比起 node 子进程跑 npm view 更轻更快, 自动跟随镜像配置\n- **启动器自愈逻辑识别 v0.1.6 typert codec 不兼容错误**: 插件树加载阶段的 typert-loader 硬校验错误 (codec has no create / typert contributor / invocation result codec) 能从错误消息精确提取包名, 自动自愈不兼容插件\n\n## 修复\n\n- **修复插件更新检查按钮禁用状态未恢复**: 首次点击\"更新选中\"时 busy 状态泄露导致按钮永久禁用, proceed() 回调里先恢复 busy 再进入更新流程\n- **修复官方 v0.1.6-alpha.2 typert codec 硬校验导致 dsh-cost-meter 崩溃**: 内置 launcher 自愈 + 用户重装环境自动拉到 dsh-cost-meter 1.7.28+ (作者当天连出 13 个版本)\n- **修复检查更新列表 npm 发布时间未显示**: npm registry JSON 的 time 字段比 GitHub Release 还准, 已集成到 dsh 版本查询\n\n## 技术架构\n\n- **插件更新后端自动过滤内置插件**: bundled_plugin_dirs() 识别 plugins/ 下有源码的 10 个内置插件, check_plugin_updates / update_plugins 自动跳过, 避免用户误操作\n\n## 版本更新\n\n- GREEN_VERSION: 1.0.39 → 1.0.40\n- 覆盖 v0.1.6-alpha.1 兼容性审计 (已确认零 breaking)\n\n## 升级建议\n\n- 绿色版覆盖安装即可\n- 装了 dsh-cost-meter 的用户重装环境拉到最新版 (1.7.28+)\n\n\n<a id=\"en-1.0.40\"></a>\n\n\n> Covers 12 commits / 34 files / +2605 -940 lines, previous version v1.0.39.\n\n## New Features\n\n- **Plugin manager now supports third-party plugin update checking and batch updates**: The refresh button auto-spawns 8 concurrent threads to query the npm registry; third-party plugins with pending updates get a ★ prefix on the name + red row highlight. The \"Update Selected\" button auto-checks before updating. Built-in plugins (10 items, shipped with the green build) are auto-filtered and never show ★.\n- **npm queries switched from node subprocess to direct HTTP GET**: Faster, no subprocess overhead, auto-respects mirror configuration (npmmirror / official).\n- **Launcher self-heal recognizes v0.1.6 typert codec incompatibilities**: New hard-check errors from the typert-loader at plugin-tree load time (\"codec has no create\", \"typert contributor\", \"invocation result codec\") are now precisely extracted from error messages for auto-remediation.\n\n## Bug Fixes\n\n- **Fixed \"Update Selected\" button staying disabled**: The busy-state leaked in the pre-check worker path. The proceed() callback now restores busy before entering the update flow.\n- **Fixed dsh-cost-meter crash on v0.1.6-alpha.2**: Official typert-loader added a hard check that all invocation result codecs must have a `.create()` factory. dsh-cost-meter v1.7.16 was rejected; the author shipped 13 versions that same day (v1.7.28+) to fix it. Launcher self-heal + user re-install resolve this.\n- **Fixed npm publish timestamp not showing in the update list**: The `time` field in the npm registry JSON is now integrated into DSH version queries — more accurate than GitHub Release timestamps.\n\n## Technical Architecture\n\n- **Plugin update backend auto-filters built-in plugins**: `bundled_plugin_dirs()` identifies the 10 built-in plugins that ship with the green build. `check_plugin_updates` / `update_plugins` skip them automatically to avoid user confusion.\n\n## Version Bump\n\n- GREEN_VERSION: 1.0.39 → 1.0.40\n- Covers v0.1.6-alpha.1 compatibility audit (confirmed zero breaking changes)\n\n## Upgrade Notes\n\n- Green edition: overwrite install is sufficient\n- Users with dsh-cost-meter: re-run the installer to pull latest (v1.7.28+)\n",
+      "html_url": "https://github.com/LiuJunheng/DeepSeekHarnessGreen/releases/tag/v1.0.40",
+      "assets": [
+        {
+          "name": "DSH-GreenPortable-v1.0.40.zip",
+          "browser_download_url": "https://github.com/LiuJunheng/DeepSeekHarnessGreen/releases/download/v1.0.40/DSH-GreenPortable-v1.0.40.zip",
+          "size": 18682218
+        }
+      ],
+      "draft": false,
+      "prerelease": false
+    },
+    {
+      "tag_name": "v1.0.39",
+      "name": "v1.0.39 — 托盘右键菜单修复 + 最小化任务栏图标开关",
+      "published_at": "2026-09-14T15:43:25Z",
+      "body": "[中文](#cn-1.0.39) | [English](#en-1.0.39)\n\n<a id=\"cn-1.0.39\"></a>\n\n\n> 覆盖 9 个 commit / 23 个文件 / +1680 -707 行，上一版本是 v1.0.38\n\n## 修复\n\n- **托盘右键菜单弹不出**（本次核心修复）：根因是菜单构建器定义后未注入托盘（右键日志恒为 `builder=False`）；改用 Win32 原生 `TrackPopupMenu` 渲染菜单，点击桌面空白 / 其他窗口 / ESC 均可正常关闭菜单。\n- **桌面版窗口无法选中文本**：pywebview 默认禁用文本选择，已显式开启 `text_select` 并加 CSS 兜底覆盖。\n\n## 新增功能\n\n- **设置面板新增「最小化时保留任务栏图标」开关**：取消勾选后，最小化时仅托盘图标可见（任务栏图标隐藏），服务继续运行；托盘图标始终常驻，桌面窗口图标不受影响。\n\n## 发布页 / SEO\n\n- changelog markdown 渲染增加 HTML 转义与行内代码处理，修复 `<title>` / `<meta>` 泄漏进 HTML body 破坏 DOM 布局与 SEO 抓取的问题。\n- SEO 优化：保留 HTML 内嵌 changelog 卡片（对爬虫可见），`renderChunk` 跳过已存在标签避免重复。\n- 全站 app.js 引用统一到 v=3.10；changelog-seed.json 新增 v1.0.38 条目。\n\n## 文档 / 发布流程\n\n- 发布流程新增避坑：release notes 必须覆盖上一 tag 到 HEAD 的全部 commit；双语 body 必须经 `load_release_notes()` 合并；GitHub PAT 过期处理。\n- DEV_NOTES 版本号与版本覆盖表同步至 v1.0.38。\n\n## 版本更新\n\n- GREEN_VERSION: 1.0.38 → 1.0.39\n\n## 升级建议\n\n- 绿色版覆盖安装即可；升级后托盘右键菜单已可用。\n\n\n<a id=\"en-1.0.39\"></a>\n\n\n> Covers 9 commits / 23 files / +1680 -707 lines since v1.0.38\n\n## Bug Fixes\n\n- **Tray right-click menu not appearing** (core fix): the menu builder was defined but never injected into the tray (the right-click log always showed `builder=False`). Switched to the native Win32 `TrackPopupMenu`; the menu now closes properly when clicking outside, on another window, or pressing ESC.\n- **Text selection broken in the desktop window**: pywebview disables text selection by default; enabled `text_select` explicitly and added a CSS fallback.\n\n## New Features\n\n- **New \"Keep taskbar icon when minimized\" toggle in Settings**: when unchecked, minimizing hides the taskbar icon and keeps only the tray icon visible; the service keeps running, the tray icon stays resident, and the desktop-window icon is unaffected.\n\n## Release Page / SEO\n\n- Changelog markdown rendering now HTML-escapes inline code and text, fixing `<title>` / `<meta>` leaking into the HTML body which broke DOM layout and SEO crawls.\n- SEO: embedded changelog cards are preserved (crawler-visible) and `renderChunk` skips existing tags to avoid duplicates.\n- Unified all app.js references to v=3.10; added v1.0.38 to changelog-seed.json.\n\n## Docs / Release Process\n\n- Added pitfalls to the release workflow: release notes must cover every commit from the previous tag to HEAD; the bilingual body must be merged via `load_release_notes()`; GitHub PAT expiry handling.\n- DEV_NOTES version and coverage table synced to v1.0.38.\n\n## Version Bump\n\n- GREEN_VERSION: 1.0.38 → 1.0.39\n\n## Upgrade Notes\n\n- Green edition: overwrite install is sufficient; the tray right-click menu works after upgrade.\n",
+      "html_url": "https://github.com/LiuJunheng/DeepSeekHarnessGreen/releases/tag/v1.0.39",
+      "assets": [
+        {
+          "name": "DSH-GreenPortable-v1.0.39.zip",
+          "browser_download_url": "https://github.com/LiuJunheng/DeepSeekHarnessGreen/releases/download/v1.0.39/DSH-GreenPortable-v1.0.39.zip",
+          "size": 18495339
+        }
+      ],
+      "draft": false,
+      "prerelease": false
+    },
+    {
+      "tag_name": "v1.0.38",
+      "name": "v1.0.38 — 绿色版更新通道修复 Release 合并逻辑缺失导致界面卡住",
+      "html_url": "https://github.com/LiuJunheng/DeepSeekHarnessGreen/releases/tag/v1.0.38",
+      "published_at": "2026-09-12T09:49:27Z",
+      "body": "[中文](#cn-1.0.38) | [English](#en-1.0.38)\n\n<a id=\"cn-1.0.38\"></a>\n\n\n> 本版本覆盖 **11 个 commit / 34 个文件 / +2592 -241 行**，是自 v1.0.31 以来改动量最大的一次，主要集中在三大方向：绿色版更新通道彻底重构、官网 changelog 增强、以及 SEO/多语言杂项优化。\n\n## 🌟 核心特性：绿色版更新通道彻底重构（Launcher GUI）\n\n原来的「检查绿色版更新」是一个同步请求 + 单一弹窗，无法展示历史版本、无法让用户在 GitHub/Gitee 之间选择下载源。本次完整重写，对齐官方 dsh 的 ask_update 交互模式。\n\n### 新增功能\n\n- **版本列表弹窗（Treeview + 双分组）**：所有 Release 按 stable / prerelease 分组展示，带滚动条\n- **同版本多源合并**：GitHub Release + Gitee Release 按 version 号分桶合并，同一版本只占一行；来源列显示 `GitHub + Gitee` / `仅 GitHub` / `仅 Gitee`\n- **安装弹窗双按钮**：选择版本后弹出确认窗口，底部两个安装按钮 —— 「从 GitHub 安装」+「从 Gitee 安装」，缺失的来源自动禁用\n- **来源切换同步更新**：切换 GitHub / Gitee 时，发布说明正文自动切换为对应来源的内容\n- **来源标签自动判定**：Gitee 过滤只认 `/releases/download/` 直链 zip（过滤自动生成的 archive，避免下载时 403）\n\n### 修复\n\n- **严重 bug：查询完 Release 后界面永久卡住**：`green_all_releases()` 函数缺失 bucket 分桶 + 双源合并的核心代码块，`merged` 变量从未初始化 → 运行时抛 `UnboundLocalError` → 后台 daemon 线程静默吞噬异常（worker 只有 `try-finally` 没有 `except`）→ 界面永远卡在「正在检查」且无任何弹窗。已补全完整合并逻辑 + 给 worker 加 `except Exception` 防止静默崩溃\n- 异步清理 / 备份任务的耗时操作（插件移除、版本备份）改为后台 daemon 线程执行，UI 不再卡顿\n\n### 改动文件\n\n- `launcher.py` — **+647 / -241 行**，绿色版更新通道全链路重写（`green_all_releases`、`green_find_zip_asset`、`ask_green_update`、`confirm_green_upgrade` 等）\n- `locales/zh.json` + `locales/en.json` — 新增 53 条 `green_version_select.*` i18n 键\n- `update_agent.py` — 版本号同步\n\n## 🌐 官网增强：changelog 分页 + SEO（dsh-green.website）\n\n官网是三语静态站（zh / en / zh-Hant），所有 changelog / compare / index / about / privacy 五个页面 + 公共 CSS + 公共 app.js 都有改动。\n\n### Changelog 分页架构（**+1690 行**，本次最大单一组件）\n\n- **load-more 分页**：默认只嵌入最新 3 条 Release 进 HTML（利于爬虫收录），点「加载更多」每次追加 10 条\n- **seed.json 静态兜底**：新增 `changelog-seed.json`（预生成的完整 Release 列表）+ `changelog-seed.html`（独立测试页），GitHub API 不可达时自动 fallback 到本地 JSON\n- **加载状态与边界处理**：每次 `renderChunk` 后保留底部 load-more 按钮；`mergeReleases` 按 `published_at` 降序而非 seed 文件顺序\n- **localStorage 缓存 TTL 从 1h/2h 统一降到 15min**，让新版本更快在官网显示\n\n### SEO 优化\n\n- 所有 **17 个页面** 的 `<title>` / `<meta name=\"description\">` / `<meta property=\"og:title\">` 统一加上 `(DSH)` 关键词，提升搜索引擎发现率\n- 所有 **4 个 index.html**（zh / en / zh-Hant + 根）新增搜狗站点验证 `<meta name=\"sogou_site_verification\">`\n\n### 改动文件（官网）\n\n| 文件 | 改动 |\n|------|------|\n| `pages/assets/app.js` | 分页逻辑 + 缓存 TTL + 排序修复 |\n| `pages/assets/changelog-seed.json` | **+522 行**，预生成的 Release 数据 |\n| `pages/assets/changelog-seed.html` | **+232 行**，独立测试页 |\n| `pages/assets/style.css` | +22 行，分页 load-more 按钮样式 |\n| 3× changelog.html | 加分页骨架 + 内嵌最新 3 条 |\n| 4× index.html | 加 sogou 验证 meta + SEO title |\n| 3× compare.html / 3× about.html / 3× privacy.html | SEO title 补齐 |\n\n## 🔧 杂项修复\n\n- **session_import 插件**：移除原生 `<input type='file'>` 硬编码中文，改为自定义 UI + i18n 翻译（`plugin.session_import.pick_file_btn` / `no_file_selected`）\n- **插件 package.json 同步**：启动器启动时把 `@deepseek-ai/*` 依赖自动同步到宿主版本（本次 `dsh-session-rewind` 的 `dsh-session` 由 0.1.5-alpha.1 → 0.1.5-rc.1，`dsh-memory` 同步更新）\n\n## 📊 改动总览\n\n```\n34 files changed, +2592 -241 lines\n\n├── launcher.py              +647  绿色版更新通道重构 + bugfix\n├── locales/zh.json / en.json +53   新 i18n 键\n├── pages/assets/app.js       +296  changelog 分页 + 缓存 + 排序\n├── pages/assets/changelog-seed.json  +522  静态兜底数据\n├── pages/assets/changelog-seed.html  +232  测试页\n├── 17 个官网页面            +100+ SEO + 分页骨架\n├── DEV_NOTES.md              +81  绿色版多源合并避坑经验\n├── 插件 package.json         +8   启动器自愈同步\n└── update_agent.py           +2   版本号同步\n```\n\n## 版本更新\n\n- GREEN_VERSION: 1.0.37 → 1.0.38\n\n## 升级建议\n\n- 绿色版覆盖安装即可\n- 首次点「检查绿色版更新」应该能看到完整版本列表 + GitHub / Gitee 双源选择\n\n\n<a id=\"en-1.0.38\"></a>\n\n\n> This release covers **11 commits across 34 files (+2592 / -241 lines)** — the largest single rollout since v1.0.31. Three major themes: a full redesign of the green-edition update channel, a redesigned changelog with pagination on the website, and SEO/misc polish.\n\n## 🌟 Highlight: Green Edition Update Channel Redesign (Launcher GUI)\n\nThe old \"Check for green updates\" action used a single synchronous request and one dialog — no version history, no source switching between GitHub/Gitee. This release rewrites the whole flow to match the official dsh `ask_update` UX.\n\n### New Features\n\n- **Version list dialog (Treeview, grouped by channel)**: All releases grouped under \"Stable\" / \"Prerelease\" headers with a scrollable list\n- **Same-version multi-source merge**: GitHub + Gitee releases are bucketed by version number so each version appears in a single row; the Source column shows `GitHub + Gitee` / `GitHub only` / `Gitee only`\n- **Install confirmation with two buttons**: After picking a version, a confirmation dialog offers both \"Install from GitHub\" and \"Install from Gitee\" — missing sources are automatically disabled\n- **Source-aware release notes**: Switching GitHub / Gitee in the confirmation dialog updates the release notes body to show the right source\n- **Smart Gitee asset filtering**: Only zips with a `/releases/download/` direct link are kept (auto-generated archive zips that return 403 are filtered out)\n\n### Bug Fixes\n\n- **Critical: UI freezes forever after fetching releases**: `green_all_releases()` was missing the core bucket-and-merge block. The `merged` variable was never initialized → runtime `UnboundLocalError` → the daemon worker thread silently swallowed the exception (the worker was `try-finally` only, no `except`) → the UI stayed stuck at \"Checking for updates\" with no dialog or error. Both issues are fixed: the full bucket merge logic is restored, and the worker now wraps the body in `try-except-finally` with traceback + error dialog\n- **Async backup / cleanup**: Slow operations (plugin removal, version backup) that used to block the UI thread now run in background daemon threads\n\n### Key Files\n\n- `launcher.py` — **+647 / -241 lines**, full rewrite of the green update channel (`green_all_releases`, `green_find_zip_asset`, `ask_green_update`, `confirm_green_upgrade`, ...)\n- `locales/zh.json` + `locales/en.json` — 53 new `green_version_select.*` i18n keys\n- `update_agent.py` — version sync\n\n## 🌐 Website: Changelog Pagination + SEO (dsh-green.website)\n\nThe website is a three-language static site (zh / en / zh-Hant). All five page types (changelog / compare / index / about / privacy) plus the shared CSS and app.js are touched.\n\n### Changelog Pagination Architecture (**+1690 lines**, the biggest single component here)\n\n- **Load-more pagination**: Only the latest 3 releases are embedded directly into the HTML (good for crawlers). Clicking \"Load more\" appends 10 at a time\n- **seed.json static fallback**: New `changelog-seed.json` (pre-generated full release list) + `changelog-seed.html` (standalone test page). When the GitHub API is unreachable, the site silently falls back to the local JSON\n- **Load state & edge cases**: The load-more button stays anchored at the bottom of each chunk; `mergeReleases` now sorts by `published_at` desc instead of seed-file order\n- **localStorage cache TTL lowered from 1h/2h to 15min** so new versions show up on the site faster\n\n### SEO Boost\n\n- All **17 pages** get `(DSH)` appended to `<title>`, `<meta name=\"description\">`, and `<meta property=\"og:title\">` to improve search engine discoverability\n- All **4 index.html files** (zh / en / zh-Hant + root) get a Sogou site verification `<meta name=\"sogou_site_verification\">`\n\n### Website Files Changed\n\n| File | Change |\n|------|--------|\n| `pages/assets/app.js` | Pagination logic + cache TTL + sort fix |\n| `pages/assets/changelog-seed.json` | **+522 lines**, pre-generated release data |\n| `pages/assets/changelog-seed.html` | **+232 lines**, standalone test page |\n| `pages/assets/style.css` | +22 lines, load-more button styles |\n| 3× changelog.html | Pagination skeleton + latest 3 embedded |\n| 4× index.html | Sogou verification meta + SEO title |\n| 3× compare.html / 3× about.html / 3× privacy.html | SEO titles aligned |\n\n## 🔧 Misc Fixes\n\n- **session_import plugin**: Hardcoded Chinese in the native `<input type='file'>` element replaced with a custom UI driven by i18n keys (`plugin.session_import.pick_file_btn` / `no_file_selected`)\n- **Plugin package.json auto-sync**: On startup the launcher pushes `@deepseek-ai/*` dependency versions into installed plugins. This session saw `dsh-session` in `dsh-session-rewind` bump from `0.1.5-alpha.1` to `0.1.5-rc.1`, and `dsh-memory` sync as well\n\n## 📊 Change Summary\n\n```\n34 files changed, +2592 -241 lines\n\n├── launcher.py              +647  green update channel redesign + bugfix\n├── locales/zh.json / en.json  +53  new i18n keys\n├── pages/assets/app.js       +296  changelog pagination + cache + sort\n├── pages/assets/changelog-seed.json  +522  static fallback data\n├── pages/assets/changelog-seed.html  +232  standalone test page\n├── 17 website pages          +100+  SEO + pagination skeleton\n├── DEV_NOTES.md              +81   multi-source merge pitfalls\n├── plugin package.json files  +8   launcher self-heal sync\n└── update_agent.py            +2   version sync\n```\n\n## Version Bump\n\n- GREEN_VERSION: 1.0.37 → 1.0.38\n\n## Upgrade Notes\n\n- Green edition: overwrite install is sufficient\n- On first launch click \"Check for green updates\" — you should now see the full version list with GitHub / Gitee source selection\n",
+      "assets": [
+        {
+          "url": "https://api.github.com/repos/LiuJunheng/DeepSeekHarnessGreen/releases/assets/559022810",
+          "id": 559022810,
+          "node_id": "RA_kwDOT4acfM4hUgLa",
+          "name": "DSH-GreenPortable-v1.0.38.zip",
+          "label": "",
+          "uploader": {
+            "login": "LiuJunheng",
+            "id": 36152022,
+            "node_id": "MDQ6VXNlcjM2MTUyMDIy",
+            "avatar_url": "https://avatars.githubusercontent.com/u/36152022?v=4",
+            "gravatar_id": "",
+            "url": "https://api.github.com/users/LiuJunheng",
+            "html_url": "https://github.com/LiuJunheng",
+            "followers_url": "https://api.github.com/users/LiuJunheng/followers",
+            "following_url": "https://api.github.com/users/LiuJunheng/following{/other_user}",
+            "gists_url": "https://api.github.com/users/LiuJunheng/gists{/gist_id}",
+            "starred_url": "https://api.github.com/users/LiuJunheng/starred{/owner}{/repo}",
+            "subscriptions_url": "https://api.github.com/users/LiuJunheng/subscriptions",
+            "organizations_url": "https://api.github.com/users/LiuJunheng/orgs",
+            "repos_url": "https://api.github.com/users/LiuJunheng/repos",
+            "events_url": "https://api.github.com/users/LiuJunheng/events{/privacy}",
+            "received_events_url": "https://api.github.com/users/LiuJunheng/received_events",
+            "type": "User",
+            "user_view_type": "public",
+            "site_admin": false
+          },
+          "content_type": "application/zip",
+          "state": "uploaded",
+          "size": 18475201,
+          "digest": "sha256:fe92205eb9aca6ed2b2dcaf5146b1db2aeabfedba8660322ddfabeb21d88dd3a",
+          "download_count": 21,
+          "created_at": "2026-09-12T09:49:29Z",
+          "updated_at": "2026-09-12T09:49:32Z",
+          "browser_download_url": "https://github.com/LiuJunheng/DeepSeekHarnessGreen/releases/download/v1.0.38/DSH-GreenPortable-v1.0.38.zip"
+        }
+      ],
+      "draft": false,
+      "prerelease": false
+    },
+    {
+      "tag_name": "v1.0.37",
+      "name": "v1.0.37 — 插件管理：核心兼容判定 + 界面显示优化",
+      "html_url": "https://github.com/LiuJunheng/DeepSeekHarnessGreen/releases/tag/v1.0.37",
+      "published_at": "2026-09-10T08:59:33Z",
+      "body": "[中文](#cn-1.0.37) | [English](#en-1.0.37)\n\n<a id=\"cn-1.0.37\"></a>\n\n\n## 新增功能\n\n- 插件管理「搜索」改为纯 npm 来源，并排除 `@deepseek-ai/*` 官方内置插件（只列第三方可装项）\n- npm 搜索结果为前 30 条补充「核心兼容」判定：预估兼容 / 可能不兼容 / 不明\n- 已安装插件列表新增「兼容」列（读本地产物判定，无需联网）\n- 无核心依赖的插件视为「预估兼容」（不依赖官方核心包，不受核心版本变化影响）\n- 推荐列表：npm 源项显示真实版本号 + 兼容状态；GitHub 源项显示「不明」\n- 固定作用域包 `@xxx/yyy` 拉取 manifest 的 404 问题\n\n## 修复\n\n- 移除插件后按钮持续禁用的卡死问题（补回忙碌状态复位）\n- 去除搜索结果「分类」列后，来源列读取错位导致 GitHub 插件误装为 npm 的问题\n- 推荐列表支持 npm 版 dsh market（包名 dshmarket），安装更快更稳\n\n## 界面调整\n\n- 插件管理窗口加宽至与主启动器同宽（1160），右侧搜索结果列更宽裕\n- 搜索结果去掉「分类」列，版本列加宽以容纳兼容状态文本\n- 按钮顺序：「加载推荐」在前，「搜索npm插件」在后\n\n## 版本更新\n\n- GREEN_VERSION: 1.0.36 → 1.0.37\n\n## 升级建议\n\n- 绿色版覆盖安装即可\n\n\n<a id=\"en-1.0.37\"></a>\n\n\n## New Features\n\n- Plugin management \"Search\" now uses pure npm source and excludes `@deepseek-ai/*` built-in official plugins (only third-party installs are listed)\n- npm search results (first 30) are tagged with a \"core compatibility\" estimate: Estimated Compatible / May Be Incompatible / Unknown\n- Installed plugins list gains a \"Compat\" column (evaluated from the local install, no network needed)\n- Plugins with no core dependency are treated as \"Estimated Compatible\" (not bound to official core version changes)\n- Recommended list: npm-sourced items show the real version + compatibility status; GitHub-sourced items show \"Unknown\"\n- Fixed 404 when fetching manifests for scoped packages `@xxx/yyy`\n\n## Bug Fixes\n\n- Fixed buttons staying disabled after removing a plugin (busy state not reset)\n- Fixed source-column index regression after removing the \"Category\" column, which caused GitHub plugins to be misinstalled as npm\n- Recommended list prefers the npm build of dsh market (package `dshmarket`), faster and more reliable to install\n\n## UI Adjustments\n\n- Plugin manager window widened to match the main launcher width (1160), giving the search results column more room\n- Removed the \"Category\" column from search results; widened the version column to fit compatibility tags\n- Button order: \"Load Recommended\" first, \"Search npm Plugins\" after\n\n## Version Bump\n\n- GREEN_VERSION: 1.0.36 → 1.0.37\n\n## Upgrade Notes\n\n- Green edition: overwrite install is sufficient\n",
+      "assets": [
+        {
+          "name": "DSH-GreenPortable-v1.0.37.zip",
+          "browser_download_url": "https://github.com/LiuJunheng/DeepSeekHarnessGreen/releases/download/v1.0.37/DSH-GreenPortable-v1.0.37.zip"
+        }
+      ],
+      "draft": false,
+      "prerelease": false
+    },
+    {
+      "tag_name": "v1.0.36",
+      "name": "v1.0.36 — 用量统计价格表跟进 DeepSeek 9·10 调价 + 会话格式 v3 适配",
+      "html_url": "https://github.com/LiuJunheng/DeepSeekHarnessGreen/releases/tag/v1.0.36",
+      "published_at": "2026-09-10T06:16:06Z",
+      "body": "[中文](#cn-1.0.36) | [English](#en-1.0.36)\n\n<a id=\"cn-1.0.36\"></a>\n\n\n## 重要更新\n\n### 用量统计：价格表跟进官方最新调价与模型改名\n- DeepSeek 官方自 2026-09-10 12:00（北京时间）起下调 Flash 系列价格：输入缓存命中 0.10 → 0.04、未命中 3.0 → 2.0、输出 9.0 → 8.0（元 / 每百万 tokens，均为高峰时段价；空闲时段为半价）\n- 当前在售主力模型 id 是 `deepseek-flash`（= DeepSeek-V4.1-Flash，1M 上下文 / 384K 最大输出 / 支持图片）；旧的 `deepseek-v4-flash` 与 `deepseek-v4-flash-vision-exp` 已退役，请求仍受理但由 V4.1-Flash 服务、按 Flash 价计费\n- `deepseek-v4-pro` 自 2026-09-14 12:00（北京时间）起也整批路由到 V4.1-Flash 并按 Flash 价计费\n- 修复费用估算偏高：旧价格表的键名是已退役的 id，真实会话使用的 `deepseek-flash` 查不到单价、一直落到兜底价（比新价高：未命中 +50%、命中 +150%、输出 +12.5%）\n- 价格表存储键升级（`prices.v3` → `prices.v4`），确保浏览器里缓存下来的旧价格表不会盖住新默认值；「设置 → 用量统计」内仍可手工改价并「恢复默认」\n\n### 会话回退 / 会话导入：适配 dsh 0.1.5 会话格式 v3\n- 会话回退（dsh-session-rewind）、会话导入（dsh-session-import）、用量统计（dsh-usage-stats）统一适配新版 dsh 的 v3 会话存储格式，并对旧格式保持跨版本容错\n\n### 启动器：dsh 更新通道增加镜像滞后兜底\n- 国内镜像版本落后于官方时自动回退官方源，官方源失败自动重试，避免\"镜像还没同步就更新不了\"\n\n## 修复\n- 用量统计费用估算取不到当前模型单价而系统性偏高（见上）\n- 发布页 SEO：hreflang 对齐 ISO 3166-1 Alpha 2（zh-CN / zh-TW）、各语言子目录 robots.txt 指向各自 sitemap、新增 sitemap.txt 纯文本兜底\n- 更新日志页面纯文本行被多余 `<code>` 包裹\n\n## 版本更新\n- GREEN_VERSION: 1.0.35 → 1.0.36\n\n## 升级建议\n- 绿色版覆盖安装即可；覆盖后到「设置 → 用量统计」确认价格表已是新版（默认即最新，无需手动修改）\n\n\n<a id=\"en-1.0.36\"></a>\n\n\n## Highlights\n\n### Usage stats: price table updated for the latest official pricing and model rename\n- DeepSeek cut Flash-series prices effective 2026-09-10 12:00 (Beijing time): cache-hit input 0.10 → 0.04, cache-miss input 3.0 → 2.0, output 9.0 → 8.0 (CNY per 1M tokens, all peak-hour rates; off-peak is half)\n- The current flagship model id is `deepseek-flash` (= DeepSeek-V4.1-Flash, 1M context / 384K max output / vision capable); the legacy ids `deepseek-v4-flash` and `deepseek-v4-flash-vision-exp` are retired — requests are still accepted but served by V4.1-Flash and billed at the Flash price\n- From 2026-09-14 12:00 (Beijing time), `deepseek-v4-pro` is also routed entirely to V4.1-Flash and billed at the Flash price\n- Fixed systematically overestimated cost: the old price table was keyed by retired ids, so the model actually used (`deepseek-flash`) never matched and silently fell back to the default row (higher than the new price: miss +50%, hit +150%, output +12.5%)\n- The price-table storage key is bumped (`prices.v3` → `prices.v4`) so a stale table cached in the browser can no longer shadow the new defaults; the table is still editable with a \"restore defaults\" button under Settings → Usage Stats\n\n### Session rewind / session import: adapted to dsh 0.1.5 session format v3\n- Session Rewind (dsh-session-rewind), Session Import (dsh-session-import) and Usage Stats now read the new v3 session storage format, while staying tolerant of the older formats\n\n### Launcher: mirror-lag fallback for the dsh update channel\n- When the domestic mirror lags behind the official release, the launcher now falls back to the official source and retries, so an unsynced mirror no longer blocks updates\n\n## Bug Fixes\n- Usage-stats cost estimate was systematically too high because the current model id had no price row\n- Site SEO: hreflang aligned to ISO 3166-1 Alpha 2 (zh-CN / zh-TW), each language subdirectory's robots.txt points to its own sitemap, and a plain-text sitemap.txt fallback was added\n- Changelog page wrapped plain-text lines in a redundant `<code>` tag\n\n## Version Bump\n- GREEN_VERSION: 1.0.35 → 1.0.36\n\n## Upgrade Notes\n- Green edition: overwrite install is sufficient. After overwriting, open Settings → Usage Stats to confirm the new price table is in place (defaults are already current; no manual edit needed)\n",
+      "assets": [
+        {
+          "name": "DSH-GreenPortable-v1.0.36.zip",
+          "browser_download_url": "https://github.com/LiuJunheng/DeepSeekHarnessGreen/releases/download/v1.0.36/DSH-GreenPortable-v1.0.36.zip"
+        }
+      ],
+      "draft": false,
+      "prerelease": false
+    },
+    {
+      "tag_name": "v1.0.35",
+      "name": "v1.0.35 — 右键菜单全面统一 + 侧栏插入稳定化",
+      "html_url": "https://github.com/LiuJunheng/DeepSeekHarnessGreen/releases/tag/v1.0.35",
+      "published_at": "2026-09-08T17:02:46Z",
+      "body": "[中文](#cn-1.0.35) | [English](#en-1.0.35)\n\n<a id=\"cn-1.0.35\"></a>\n\n\n## 新增功能\n\n### 右键菜单功能与排序统一\n- 侧栏文件右键菜单与文件浏览器的右键菜单功能、排序完全对齐\n- 文件行菜单（6 项）：以官方 @ 引用插入 → 插入路径 → 插入内容 → 另存为 → 复制相对路径 → 复制绝对路径\n- 目录行菜单（3 项）：插入路径 → 复制相对路径 → 复制绝对路径\n\n### 文件浏览器新增\n- 另存为：调用宿主端新增 /download 路由取完整文件（单文件上限 32MB），优先原生「另存为」对话框，不支持时回退浏览器下载\n- 复制相对路径 / 复制绝对路径（原「复制路径」更名为「复制绝对路径」）\n\n### 侧栏插入能力补齐\n- 新增「插入路径到输入框」「插入内容到输入框」菜单项，与文件浏览器一致\n- 主页域名更新为独立站点 https://dsh-green.website/\n\n## 修复\n- 侧栏连续插入路径/内容时，偶发插入到文件预览器（而非会话输入框）的问题\n- 侧栏与文件浏览器右键菜单功能不一致\n\n## 技术架构\n- 侧栏插件独立注册官方 conversation.input.left slot 捕获输入机通道（inputActions/input），不再依赖文件浏览器注入的全局变量，两插件互不依赖\n- 插入走三级降级：inputActions.setDraft → 官方输入机 bail → DOM fallback\n\n## 版本更新\n- GREEN_VERSION: 1.0.34 → 1.0.35\n\n## 升级建议\n- 绿色版覆盖安装即可\n\n\n<a id=\"en-1.0.35\"></a>\n\n\n## New Features\n\n### Unified right-click menus (sidebar & file browser)\n- The sidebar file list and the file browser now share identical right-click menu actions and ordering\n- File row (6 items): official @ reference → insert path → insert content → save as → copy relative path → copy absolute path\n- Directory row (3 items): insert path → copy relative path → copy absolute path\n\n### File browser additions\n- Save As: new host /download route streams the full file (32MB per-file limit); uses the native \"Save As\" dialog when available, falls back to browser download\n- Copy Relative Path / Copy Absolute Path (the old \"Copy Path\" is renamed \"Copy Absolute Path\")\n\n### Sidebar insertion capabilities\n- Added \"Insert Path to Input\" and \"Insert Content to Input\" menu items, aligned with the file browser\n- Homepage URL updated to the standalone site https://dsh-green.website/\n\n## Bug Fixes\n- Fixed sidebar insertion occasionally landing in the file previewer instead of the conversation input after repeated inserts\n- Fixed menu inconsistency between sidebar and file browser\n\n## Technical Architecture\n- The sidebar plugin now registers the official conversation.input.left slot by itself to capture the input machinery (inputActions/input), no longer relying on globals injected by the file browser — the two plugins are fully independent\n- Insertion uses a 3-level fallback: inputActions.setDraft → official input bail → DOM fallback\n\n## Version Bump\n- GREEN_VERSION: 1.0.34 → 1.0.35\n\n## Upgrade Notes\n- Green edition: overwrite install is sufficient\n",
+      "assets": [
+        {
+          "name": "DSH-GreenPortable-v1.0.35.zip",
+          "browser_download_url": "https://github.com/LiuJunheng/DeepSeekHarnessGreen/releases/download/v1.0.35/DSH-GreenPortable-v1.0.35.zip"
+        }
+      ],
+      "draft": false,
+      "prerelease": false
+    },
+    {
+      "tag_name": "v1.0.34",
+      "name": "v1.0.34 — 修复绿色版打包缺文件与桌面端启动崩溃",
+      "html_url": "https://github.com/LiuJunheng/DeepSeekHarnessGreen/releases/tag/v1.0.34",
+      "published_at": "2026-09-08T03:38:04Z",
+      "body": "[中文](#cn-1.0.34) | [English](#en-1.0.34)\n\n<a id=\"cn-1.0.34\"></a>\n\n\n# v1.0.34 — 修复绿色版打包缺文件与桌面端启动崩溃\n\n## 功能修复\n\n### 修复绿色版打包遗漏 i18n 相关文件\n- 上一次（1.0.33）打包清单遗漏了 `i18n.py` 与 `locales/` 多语言资源，导致部分用户更新后启动即报 `import i18n` 失败 / 中文界面异常\n- 本次已把 `i18n.py`、`locales/`（中英语言表）加回绿色版打包清单，并在打包脚本中加入 zip 根目录校验，确保关键文件不再遗漏\n\n### 修复桌面端 Windowed 模式启动崩溃\n- 修复打包为无控制台（windowed）的 exe 时，多语言模块在 `sys.stderr` 为空（None）情况下直接写入导致 `AttributeError: 'NoneType' object has no attribute 'write'` 崩溃的问题\n- 日志写入统一走安全兜底，无控制台环境下静默丢弃而非崩溃\n\n## 版本更新\n- GREEN_VERSION: 1.0.33 → 1.0.34\n\n## 升级建议\n- 本次为打包修复，旧版损坏的绿色版请用本新包覆盖安装；若此前已装坏 1.0.33，直接覆盖为新版即可恢复\n\n\n<a id=\"en-1.0.34\"></a>\n\n\n# v1.0.34 — Fix Missing Packaged Files & Desktop Startup Crash\n\n## Fixes\n\n### Fix green package missing i18n files\n- The previous release (1.0.33) omitted `i18n.py` and `locales/` (i18n language tables) from the package list, causing some users to crash on launch (`import i18n` failure) / abnormal Chinese UI after updating\n- `i18n.py` and `locales/` (cn/en locales) are now added back to the green package list, and a zip root-level verification is added to the packaging script so key files can no longer be missed\n\n### Fix desktop Windowed-mode startup crash\n- Fixed a crash in the i18n module when packaged as a console-less (windowed) exe: writing directly to `sys.stderr` when it is `None` caused `AttributeError: 'NoneType' object has no attribute 'write'`\n- Log writes now go through a safe fallback that silently discards output in console-less environments instead of crashing\n\n## Version Update\n- GREEN_VERSION: 1.0.33 → 1.0.34\n\n## Upgrade Note\n- This is a packaging fix. For users whose 1.0.33 package was broken, just overwrite with the new package; if you already installed a broken 1.0.33, overwrite with the new one to restore.\n",
+      "assets": [
+        {
+          "name": "DSH-GreenPortable-v1.0.34.zip",
+          "browser_download_url": "https://github.com/LiuJunheng/DeepSeekHarnessGreen/releases/download/v1.0.34/DSH-GreenPortable-v1.0.34.zip"
+        }
+      ],
+      "draft": false,
+      "prerelease": false
+    },
+    {
+      "tag_name": "v1.0.33",
+      "name": "v1.0.33 Release",
+      "html_url": "https://github.com/LiuJunheng/DeepSeekHarnessGreen/releases/tag/v1.0.33",
+      "published_at": "2026-09-07T10:03:50Z",
+      "body": "[中文](#cn-1.0.33) | [English](#en-1.0.33)\n\n---\n\n<a id=\"cn-1.0.33\"></a>\n# v1.0.33 — 插件多语言与桌面体验升级\n\nv1.0.33 — 插件多语言与桌面体验升级\n\n## 新增功能\n\n### 插件设置页 Tab 名实时切换语言\n- 修复插件设置页（设置 → 各插件入口 Tab 名）语言切换不同步、滞后/错位的问题\n- 改为现场解析当前语言（读 `<html lang>`），与启动器/网页端官方语言完全同步，切换即生效\n- 涉及 7 个插件：祖宗记忆库 / Ollama / 规则 / 用量统计 / 清理归档 / 导入会话 / 会话回退\n\n### 桌面端 WebView2 数据持久化\n- 桌面窗口（独立 WebView2）改为关闭私密模式 + 指定固定 user data 目录\n- 观星插件播放清单等 localStorage 数据，桌面端重启后不再丢失（与网页端行为一致）\n\n### 面板窗口交互增强\n- 观星面板支持标题栏拖拽 + 右/下/右下三手柄拉伸\n- 观星面板 / 文件浏览弹窗自动避让右侧侧栏（侧栏展开时不遮挡）\n\n### 清理与规范化\n- 废弃 i18n bridge 的静态副本生成（避免启动生成 114KB 孤儿文件），改用心跳 server 与桌面壳注入双通道\n- 补全 5 个插件缺失的 displayName，插件清单显示更友好\n- 会话导入 Tab 标题统一格式（去掉图标符号）\n\n## 修复\n- 插件设置页 Tab 名在语言切换时中英文错位/滞后\n- 桌面端 localStorage 每次启动清空（WebView2 私密模式导致）\n- 侧栏展开时遮挡观星面板与文件浏览弹窗\n- 插件 i18n bridge 冗余静态副本资源浪费\n\n## 技术架构\n- 插件 settings.section 的 label 改为函数形式（官方同款 `() => t(key)`），配合宿主 locale 订阅实现实时刷新\n- WebView2 storage_path 固定到 `runtime/webview2_data`，实现桌面端持久化\n\n## 版本更新\n- GREEN_VERSION: 1.0.32 → 1.0.33\n\n## 升级建议\n- 绿色版覆盖安装即可；桌面窗口若需清缓存可删 `runtime/webview2_data` 后重开\n\n---\n<a id=\"en-1.0.33\"></a>\n# v1.0.33 — Plugin i18n & Desktop Experience Upgrade\n\nv1.0.33 — Plugin i18n & Desktop Experience Upgrade\n\n## New Features\n\n### Plugin Settings Tab Follows Language Switch Instantly\n- Fixed plugin settings tab (Settings → plugin entry labels) not syncing / lagging / swapped when switching language\n- Labels now resolve the current language live (reading `<html lang>`), fully in sync with the launcher / web UI official language, applies immediately\n- Touches 7 plugins: Memory / Ollama / Rules / Usage Stats / Archive Purge / Import Sessions / Session Rewind\n\n### Desktop WebView2 Persistence\n- Desktop window (standalone WebView2) now disables private mode and uses a fixed user-data directory\n- Star-gazing plugin playlists and other localStorage data survive desktop restarts (consistent with web UI)\n\n### Panel Window Interaction Enhancements\n- Star-gazing panel: draggable title bar + right / bottom / corner resize handles\n- Star-gazing panel & file-browser popup auto-avoid the right-side sidebar (not covered when expanded)\n\n### Cleanup & Normalization\n- Deprecated generation of i18n bridge static copy (avoids a 114KB orphan file at startup); now served via heartbeat server + desktop-shell injection dual channels\n- Filled missing displayName for 5 plugins; plugin inventory more readable\n- Unified session-import tab title format (removed emoji)\n\n## Bug Fixes\n- Plugin settings tab labels wrong / lagging after language switch\n- Desktop localStorage cleared on every launch (caused by WebView2 private mode)\n- Sidebar covering star-gazing panel & file-browser popup when expanded\n- Redundant i18n bridge static-copy resource waste\n\n## Technical Architecture\n- Plugin `settings.section` labels changed to function form (same as official `() => t(key)`), refreshed via host locale subscription\n- WebView2 `storage_path` fixed to `runtime/webview2_data` for desktop persistence\n\n## Version Bump\n- GREEN_VERSION: 1.0.32 -> 1.0.33\n\n## Upgrade Notes\n- Green edition: overwrite install is sufficient; to clear desktop cache, delete `runtime/webview2_data` and reopen the window\n",
+      "assets": [],
+      "draft": false,
+      "prerelease": false
+    },
+    {
+      "tag_name": "v1.0.31",
+      "name": "v1.0.31 — Chinese/English Bilingual Interface",
+      "html_url": "https://github.com/LiuJunheng/DeepSeekHarnessGreen/releases/tag/v1.0.31",
+      "published_at": "2026-09-06T10:27:50Z",
+      "body": "[中文](#cn-1.0.31) | [English](#en-1.0.31)\n\n<a id=\"cn-1.0.31\"></a>\n\n\n## 新增功能\n\n- 完整中英文双语界面：所有 GUI 控件、下拉框、弹窗、对话框都支持实时语言切换\n- 右上角语言切换按钮组：当前语言按钮亮起、另一语言按钮暗色，点击即可切换\n- 语言偏好持久化：config.json 保存 language 字段，下次启动自动恢复\n- 零额外依赖：i18n.py 只用标准库 json，不引入 gettext 等第三方包\n- 324 个语言 key 全部覆盖，zh/en 完全对齐\n\n## 技术架构\n\n- i18n.py：Translator 类 + t() 单例 + on_change() 回调机制\n- locales/zh.json + locales/en.json：嵌套 JSON 结构，dot-path 访问\n- 所有 ttk.Button / ttk.Label / ttk.Labelframe / ttk.Combobox 等控件均注册到 _i18n_widgets\n- Combobox 特殊处理：internal 值 + key_map 分离，values 和显示值独立刷新\n\n## 修复\n\n- refresh_all_text() 覆盖 Combobox values 刷新（之前只覆盖静态控件）\n- __pycache__ 缓存导致改代码后运行旧版的坑\n\n## 版本更新\n\n- GREEN_VERSION: 1.0.30 → 1.0.31\n\n## 升级建议\n\n- 绿色版覆盖安装即可\n- 切换语言后设置自动保存，下次启动记得你的偏好\n\n\n<a id=\"en-1.0.31\"></a>\n\n\n## New Features\n\n- Complete bilingual GUI: all widgets, dropdowns, dialogs, messageboxes switch languages in real time\n- Language toggle buttons in top-right corner: active language highlighted (bright), inactive language dimmed\n- Language preference persisted in config.json, restored on next launch\n- Zero external dependencies — i18n.py uses only the standard `json` module (no gettext)\n- 324 translation keys, fully aligned between zh and en locales\n\n## Technical Architecture\n\n- i18n.py: Translator class + `t()` singleton + `on_change()` callback hook\n- locales/zh.json + locales/en.json: nested JSON with dot-path access\n- All ttk.Button / ttk.Label / ttk.Labelframe / ttk.Combobox registered to `_i18n_widgets` for refresh\n- Combobox special handling: internal value + key_map separated, values and display value refreshed independently\n\n## Bug Fixes\n\n- `refresh_all_text()` now covers Combobox values (previously only refreshed static widgets)\n- `__pycache__` stale bytecode issue — always clear after changing Python source\n\n## Version Update\n\n- GREEN_VERSION: 1.0.30 → 1.0.31\n\n## Upgrade Notes\n\n- Green edition: overwrite install is sufficient\n- Language preference auto-saved on switch, remembered across launches\n",
+      "assets": [],
+      "draft": false,
+      "prerelease": false
+    },
+    {
+      "tag_name": "v1.0.30",
+      "name": "v1.0.30 — 祖宗记忆库 v3 会话隔离 + 批量清理",
+      "html_url": "https://github.com/LiuJunheng/DeepSeekHarnessGreen/releases/tag/v1.0.30",
+      "published_at": "2026-09-05T18:38:47Z",
+      "body": "## 新增功能\n\n### 祖宗记忆库 v3 会话隔离 (dsh-memory)\n- ✅ **会话分组**：自动记忆带 session_id + cwd，WebUI 按会话分组显示\n- ✅ **有意义的会话标题**：从 projcache / 实时快照 / session.jsonl.zstd 三层 fallback 读取\n- ✅ **批量清理**：按会话清理 / 按时间戳清理（二次确认弹窗）\n- ✅ **跨会话加载开关**：默认关闭 = 只读当前会话记忆；勾选 = 全局记忆也注入\n- ✅ **实时生效**：跨会话开关 / 自动记录 / 自动注入 改了立即生效，不用重启\n\n### 架构升级\n- SQLite 增量迁移：自动给旧库加 session_id / cwd 列 + 索引\n- 默认加载 6 条记忆（上限 10，可通过 autoRecallLimit 调）\n- timeline 工具新增 cross_session 参数\n\n## 打包命名简化\n- 旧：DSH_Launcher_GreenPortable_Online_YYYYMMDD_v1.0.30.zip（太长）\n- 新：**DSH-GreenPortable-v1.0.30.zip**\n\n## 版本更新\n- GREEN_VERSION: 1.0.29 → 1.0.30\n- GREEN_ZIP_PREFIX: \"DSH_Launcher_GreenPortable_Online_\" → \"DSH-GreenPortable-v\"\n\n## 已知问题\n- WebUI 跨会话开关需要先勾「自动注入」才亮（灰态表示依赖自动注入开启）\n- 首次启动旧库自动 ALTER TABLE 加列，安全但会看到迁移日志\n\n## 升级建议\n- 绿色版覆盖安装即可，自动会做旧库迁移\n- 如果遇到 DSH 起不来，杀 DSH_Launcher.exe 后重新打开\n",
+      "assets": [
+        {
+          "name": "DSH-GreenPortable-v1.0.30.zip",
+          "browser_download_url": "https://github.com/LiuJunheng/DeepSeekHarnessGreen/releases/download/v1.0.30/DSH-GreenPortable-v1.0.30.zip"
+        }
+      ],
+      "draft": false,
+      "prerelease": false
+    },
+    {
+      "tag_name": "v1.0.29",
+      "name": "v1.0.29 — DSH 0.1.2-rc.1 全量适配",
+      "html_url": "https://github.com/LiuJunheng/DeepSeekHarnessGreen/releases/tag/v1.0.29",
+      "published_at": "2026-09-04T14:10:17Z",
+      "body": "## 核心更新\r\n\r\nDSH 升级到 **0.1.2-rc.1** 后，底层 session 存储结构、API 行为、ESM 约束都变了，本次是全量适配。\r\n\r\n### 🐛 会话标题获取 — 三级 fallback\r\n- projcache 从单文件改成按 session 分文件 `storages/session_projcache/sessions/session-{uuid}.json`\r\n- 修复 `entry.id` 已带 `session-` 前缀导致文件名拼错\r\n- 三级策略: 新 projcache → 旧 projcache → session.jsonl.zstd 的 session/title 事件\r\n\r\n### 💥 sessionQuery.readSurface 不再返回 turn 事件\r\n- usage-stats 改用 `loadSession(file, \"zstd\")` 直接解析磁盘 JSONL.zstd\r\n- `foldEvents()` 回合折叠后 turnCount/turns/messages/models 全部正确\r\n\r\n### ❌ ESM 插件里不能写 require()\r\n- 删掉 3 个插件里非法的 inline `require(\"zlib\")` (ReferenceError 被 catch 吞掉永不报错)\r\n- 用顶部 `import zlib from \"node:zlib\"`\r\n\r\n### 📦 inject 依赖声明补全\r\n- session-rewind / archive-purge 加 `\"sessions\"` 到 inject 数组\r\n\r\n### ⌨️ @引用插入 resolveAgentScope fallback\r\n- 改用 `sessions.resolveAgentScope()` + DOM `execCommand('insertText')` 兜底\r\n\r\n### 📚 Skill / DEV_NOTES 全面更新\r\n- data-directories.md / plugin-dev-checklist.md / plugin-skeleton.md 同步更新\r\n- DEV_NOTES.md 新增 8.7-8.10 + 附录 Checklist\r\n- 旧 projcache 引用全局清理\r\n\r\n## 升级说明\r\n- 绿色版用户: 启动器「检查绿色版更新」自动拉 Release 附件\r\n- 手动升级: 下载 zip 覆盖根目录 (跳过 config.json 和 runtime/)\r\n- 插件不用重装，纯代码变更",
+      "assets": [
+        {
+          "name": "DSH_Launcher_GreenPortable_Online_20260905_v1.0.29.zip",
+          "browser_download_url": "https://github.com/LiuJunheng/DeepSeekHarnessGreen/releases/download/v1.0.29/DSH_Launcher_GreenPortable_Online_20260905_v1.0.29.zip"
+        }
+      ],
+      "draft": false,
+      "prerelease": false
+    },
+    {
+      "tag_name": "v1.0.27",
+      "name": "v1.0.27: 插件 WebUI 主题适配 + 祖宗记忆库双开关",
+      "html_url": "https://github.com/LiuJunheng/DeepSeekHarnessGreen/releases/tag/v1.0.27",
+      "published_at": "2026-09-03T10:40:29Z",
+      "body": "## 本次更新\n\n### 🎨 插件 WebUI 主题适配（全量 CSS 变量化）\n\n- **dsh-ollama**: 全量替换硬编码颜色 → DSH CSS 变量, 深浅主题自动切换\n- **dsh-memory**: 替换硬编码紫色 → DSH CSS 变量, 深浅主题自动切换\n- **dsh-usage-stats**: 17 处硬编码颜色 → CSS 变量, 深浅主题自动切换\n\n### ✅ 同色系糊片修复（5 处）\n\n- badge/tags 仅保留文字色（state-xxx-primary）, 不加 background\n- 按钮用深彩底 + 白字（state-xxx-primary 做背景, #fff 做文字）\n- 修正 status-success / status-error / status-warn 的语义误用\n- 祖宗记忆库、会话回退、归档清理三个插件状态色同步修正\n\n### 🧠 祖宗记忆库 + 用户规则优化\n\n- **dsh-memory 双开关**: autoRemember（自动记录）+ autoRecall（自动注入）\n- 两个开关各自独立, 默认全部关闭（省 token）\n- 用户规则插件新增「打开规则目录」按钮\n\n### 📚 Skill 文档更新\n\n- SKILL.md §5.7 完整颜色对比度铁律 + 变量速查表\n- 反模式示例: primary 文字 + secondary 背景 = 同色系糊片\n",
+      "assets": [],
+      "draft": false,
+      "prerelease": false
+    },
+    {
+      "tag_name": "v1.0.28",
+      "name": "v1.0.28: 版本比较 semver 修复 + 更新检查界面重构",
+      "html_url": "https://github.com/LiuJunheng/DeepSeekHarnessGreen/releases/tag/v1.0.28",
+      "published_at": "2026-09-02T16:31:41Z",
+      "body": "## 本次更新\r\n\r\n### 🔧 核心修复\r\n\r\n**版本比较的 semver 陷阱**\r\n\r\n- _green_version_tuple() 原实现用正则 [^\\d]+ 纯拆数字, 丢掉了 pre-release 标签语义\r\n- 导致 �.1.2-rc.1 被判为比 �.1.2-alpha.5 旧 → 更新检查提示\"已是最新\"\r\n- 修复: 正确 semver 五元组 (major, minor, patch, pre_rank, pre_number)\r\n- pre_rank 映射: alpha=0, beta=1, rc=2, 无标记(正式版)=3\r\n\r\n**更新检查界面重构**\r\n\r\n- 旧版只保留\"比当前新的\"候选 → 反模式, 替用户过滤降级/切通道需求\r\n- 新版不过滤新旧, 按 npm dist-tag 通道分组:\r\n  - ① **stable** (npm latest) = 稳定正式版\r\n  - ② **prerelease** (npm next + GitHub prerelease) = alpha/beta/rc\r\n  - ③ **history** (GitHub 正式历史版) = 可降级\r\n- 标记当前已安装版本 + 灰色标记未发布到 npm 的版本\r\n- 按钮文案从「确认升级」改为「安装选中版本」\r\n\r\n### 📚 详细变更\r\n\r\n- launcher.py: +172/-66\r\n- DEV_NOTES.md: 新增坑 16 (版本比较 semver 陷阱 + 更新检查反模式)\r\n- SKILL.md 3.1 + 3.4: 同步更新版本管理经验\r\n\r\n### ✅ 兼容性验证\r\n\r\n- 10 个内置插件全部兼容 DSH 0.1.2-alpha.4 / alpha.5\r\n- 自愈体系 3 层防护 (core bundles + peer 依赖 + 冒烟框架级诊断) 工作正常\r\n\r\n---\r\n踩坑记录: https://github.com/deepseek-ai/deepseek-harness/discussions/5300",
+      "assets": [
+        {
+          "name": "DSH_Launcher_GreenPortable_Online_20260903_v1.0.28.zip",
+          "browser_download_url": "https://github.com/LiuJunheng/DeepSeekHarnessGreen/releases/download/v1.0.28/DSH_Launcher_GreenPortable_Online_20260903_v1.0.28.zip"
+        }
+      ],
+      "draft": false,
+      "prerelease": false
+    },
+    {
+      "tag_name": "v1.0.26",
+      "name": "v1.0.26 — 插件 WebUI 设置面板大升级",
+      "html_url": "https://github.com/LiuJunheng/DeepSeekHarnessGreen/releases/tag/v1.0.26",
+      "published_at": "2026-09-01T16:50:47Z",
+      "body": "## 核心更新\n\n### 🧠 dsh-memory v3 — 祖宗记忆库\n- **默认关闭** (enabled: false)，省 token\n- WebUI 设置面板加 **【测试】标签** + 启用开关\n- 开关持久化到 runtime/dsh-home/memory/memory-config.json，重启后生效\n- ruleSummarize 第四轮调优：列举词清理、长句逗号拆分、评分阈值过滤\n\n### 📜 dsh-rules v3→v4 — 用户规则\n- **Type B→Type A 升级**：从纯 hook 插件升级成双端插件\n- 新增 **WebUI 设置面板**：启用开关 + 文件状态 + 字符数统计\n- 新增 **规则内容预览** (只读 Markdown 源码)\n- 新增 **WebUI 内编辑** (textarea + 保存/取消)，autoReload 下下次对话自动生效\n- 新增 **下载 .md 按钮** (浏览器安全限制无法直接打开本地文件)\n- **默认关闭** (enabled: false)\n\n### 📚 Skill 文档补全\n- plugin-skeleton.md 补 **Type B→A 升级路径** 完整章节\n- plugin-skeleton.md 补 **持久化 config + WebUI 开关** 完整骨架代码\n- plugin-dev-checklist.md 补 9 条升级检查项 + 8 条持久化 config 检查项 + 6 条排查速查\n- SKILL.md 补 5.9.1 升级路径章节\n\n### 🔒 安全\n- config.json dsh_host 默认 0.0.0.0 → 127.0.0.1 (更安全)\n\n## 升级说明\n- 绿色版用户：启动器「检查绿色版更新」自动拉 Release 附件\n- 手动升级：下载 zip 覆盖根目录（跳过 config.json 和 runtime/）\n- 插件改了 package.json 后需重装：dsh plugin remove dsh-memory dsh-rules && dsh plugin add file:<插件绝对路径> && 重启服务\n- dsh-rules 升级后会自动创建 runtime/dsh-home/rules/user-rules.md\n",
+      "assets": [
+        {
+          "name": "DSH_Launcher_GreenPortable_Online_20260902_v1.0.26.zip",
+          "browser_download_url": "https://github.com/LiuJunheng/DeepSeekHarnessGreen/releases/download/v1.0.26/DSH_Launcher_GreenPortable_Online_20260902_v1.0.26.zip"
+        }
+      ],
+      "draft": false,
+      "prerelease": false
+    },
+    {
+      "tag_name": "v1.0.25",
+      "name": "v1.0.25: 自愈系统全面升级",
+      "html_url": "https://github.com/LiuJunheng/DeepSeekHarnessGreen/releases/tag/v1.0.25",
+      "published_at": "2026-09-01T04:45:40Z",
+      "body": "## v1.0.25 - 自愈系统全面升级\n\n### 核心修复\n\n**框架契约自适应** — DSH 0.1.2-alpha.3+ 不再自动注入 core bundles（dsh-base / dsh-web-app），profile 的 dsh.profile.bundles 必须显式声明。launcher 升级自愈体系：\n\n- 🧠 **框架级故障诊断**：_diagnose_framework_failure() 识别 plugin tree failed to load + waiting for services 日志特征，优先于单个插件不兼容处理\n- 📡 **自适应 core bundle 探测**：_detect_runtime_profile_core_bundles() 扫描 runtime @deepseek-ai/ 包自动识别 profile 级 core bundle，探测失败才用硬编码兜底\n- 🔄 **冒烟自愈流程重写**：_smoke_verify_core_upgrade() 框架诊断优先，最多 3 轮自动修复重试\n- ✅ **双处集成**：\neconcile_bundles() 和 \u000berify_environment_integrity() 都前置 core bundle 检查\n\n**profile 依赖污染根因修复** — 旧版 _host_peer_dependencies() 扫描范围过广，把 runtime 内部 peer 当作 profile 需补的写入 dependencies，导致 package.json 膨胀到 100+ 依赖：\n\n- 🚫 加 2 条过滤规则：跳过 @deepseek-ai/* 内部 peer、跳过 runtime node_modules 已存在的 peer\n- 🧹 新增 _clean_profile_manifest() 清洗污染依赖（黑名单前缀 + cordis 例外名单）\n- 📦 _heal_profile_dependencies() 和 _rebuild_dependency_tree() 前置调用清洗\n\n### 关键认知\n\ncore bundles 只需要在 dsh.profile.bundles 数组里出现即可，**不需要写入 dependencies** — 它们在 runtime 里已预装，DSH 框架加载 bundle 时直接按名字在 runtime/@deepseek-ai/ 下找。\n\n### 端到端验证\n\n坏状态还原 → 冒烟自愈 4.5s 自动补回 core bundles → 启动成功 ✅\n",
+      "assets": [
+        {
+          "name": "DSH_Launcher_GreenPortable_Online_20260901_v1.0.25.zip",
+          "browser_download_url": "https://github.com/LiuJunheng/DeepSeekHarnessGreen/releases/download/v1.0.25/DSH_Launcher_GreenPortable_Online_20260901_v1.0.25.zip"
+        }
+      ],
+      "draft": false,
+      "prerelease": false
+    },
+    {
+      "tag_name": "v1.0.24",
+      "name": "v1.0.24: DSH Web Token 认证开关 + 侧栏大升级",
+      "html_url": "https://github.com/LiuJunheng/DeepSeekHarnessGreen/releases/tag/v1.0.24",
+      "published_at": "2026-08-31T17:23:53Z",
+      "body": "## 新功能\n\n### 🔐 启动器新增 Web Token 认证开关\n- `dsh_require_auth` 配置项（默认 True），允许用户通过 GUI 开关 DSH 0.1.2 的 Web Token 认证\n- `patch_auth()` 动态 patch `dsh-client-connection` 源码，启动/安装时自动应用\n- GUI 网络设置区新增复选框 + 动态安全警告（0.0.0.0 + 关闭认证时红框提示）\n\n### 📁 dsh-sidebar-lite 插件大升级\n- **Rail 开关移到全局右上角**：fixed 定位独立于侧栏，不再嵌在面板内部\n- **Right 值自适应**：跟随 `panelWidth + previewWidth` 动态计算，展开时贴侧栏左边缘外\n- **顶部对齐**：`top:48px` 与官方 header 顶部线条对齐\n- **初始宽度最小化**：默认 200px，用户按需拖拽放大\n- **隐藏侧栏内部 collapse 按钮**：统一用 rail 做 toggle\n- **HTML 文件默认 iframe 渲染**：之前被 EDITABLE_EXTS 强制走 text 分支只显示源码，现在默认渲染网页，头部加「📄 源码 / 🌐 预览」切换按钮\n- **预览框适配**：预览文件打开时 rail 自动额外让出 previewWidth 空间\n\n## 下载\n- **绿色版**（含启动器 exe + 插件，双击 DSH_Launcher.exe 首次运行会自动下载 DSH 核心）: 见下方 assets\n- **注意**: 本 release 不包含 runtime 目录（Node.js + DSH 核心），首次运行后启动器会自动下载",
+      "assets": [
+        {
+          "name": "DSH_Launcher_GreenPortable_Online_20260901_v1.0.24.zip",
+          "browser_download_url": "https://github.com/LiuJunheng/DeepSeekHarnessGreen/releases/download/v1.0.24/DSH_Launcher_GreenPortable_Online_20260901_v1.0.24.zip"
+        }
+      ],
+      "draft": false,
+      "prerelease": false
+    },
+    {
+      "tag_name": "v1.0.23",
+      "name": "DSH Green v1.0.23 — Ollama接入全面兼容新版 + 垃圾模型漏洞修复",
+      "html_url": "https://github.com/LiuJunheng/DeepSeekHarnessGreen/releases/tag/v1.0.23",
+      "published_at": "2026-08-31T15:36:01Z",
+      "body": "## DSH Green v1.0.23 — Ollama 接入全面兼容新版 + 垃圾模型漏洞修复\n\n发布日期: 2026-08-31\n\n### 🔥 核心修复\n\n| 严重度 | 问题 | 影响 | 修复 |\n|--------|------|------|------|\n| **P0** | dsh-ollama 插件变体识别正则漏洞 | 每 60 秒探测循环递归拼接 `-62.5k` 后缀，几十轮后 Ollama 堆出 11 层叠加垃圾模型（9.6GB/个，占几十 GB 磁盘） | 三层防御：源头过滤多层后缀 + 正则支持小数后缀 + 创建前校验 |\n| **P1** | dsh 0.1.2 客户端 useChat 快照重构 | 消息行 token 显示失效 | 适配新快照结构 |\n| **P2** | SidebarShell TDZ 报错 | scope 在 useCallback 之后定义触发 TDZ | 变量定义上移 |\n\n### 📦 下载说明\n\n- 绿色便携版 (唯一资产, 包含插件 + 技能 + launcher + updater):\n  `DSH_Launcher_GreenPortable_Online_20260831_v1.0.23.zip`\n- 解压后双击 `DSH_Launcher.exe` 即可运行, 无需安装。\n\n### 🔧 变更摘要\n\n- **plugins/dsh-ollama/lib/index.js**: 修复 3 处正则 + 新增 2 处防御逻辑\n- **launcher.py**: GREEN_VERSION 1.0.22 → 1.0.23, 版本日期 2026-08-31\n- **DEV_NOTES.md**: 新增坑 #35 记录正则漏洞, 后续编号顺延至 48",
+      "assets": [
+        {
+          "name": "DSH_Launcher_GreenPortable_Online_20260831_v1.0.23.zip",
+          "browser_download_url": "https://github.com/LiuJunheng/DeepSeekHarnessGreen/releases/download/v1.0.23/DSH_Launcher_GreenPortable_Online_20260831_v1.0.23.zip"
+        }
+      ],
+      "draft": false,
+      "prerelease": false
+    },
+    {
+      "tag_name": "v1.0.22",
+      "name": "DSH Green v1.0.22",
+      "html_url": "https://github.com/LiuJunheng/DeepSeekHarnessGreen/releases/tag/v1.0.22",
+      "published_at": "2026-08-29T14:13:46Z",
+      "body": "v1.0.22: 修复 desktop-shell.py 打进绿色 zip 的问题, 新机桌面窗口(WebView2)不再因缺脚本回退浏览器。外部变更由 Gitee 源自动同步, 此 Release 资产单独上传。",
+      "assets": [
+        {
+          "name": "DSH_Launcher_GreenPortable_Online_20260829_v1.0.22.zip",
+          "browser_download_url": "https://github.com/LiuJunheng/DeepSeekHarnessGreen/releases/download/v1.0.22/DSH_Launcher_GreenPortable_Online_20260829_v1.0.22.zip"
+        }
+      ],
+      "draft": false,
+      "prerelease": false
+    },
+    {
+      "tag_name": "v1.0.21",
+      "name": "DSH Green v1.0.21",
+      "html_url": "https://github.com/LiuJunheng/DeepSeekHarnessGreen/releases/tag/v1.0.21",
+      "published_at": "2026-08-29T07:18:34Z",
+      "body": "v1.0.21: pnpm 11 git 源插件构建脚本自动放行 (allowBuilds 自愈), 新电脑安装 git 源插件免手改配置。",
+      "assets": [
+        {
+          "name": "DSH_Launcher_GreenPortable_Online_20260829_v1.0.21.zip",
+          "browser_download_url": "https://github.com/LiuJunheng/DeepSeekHarnessGreen/releases/download/v1.0.21/DSH_Launcher_GreenPortable_Online_20260829_v1.0.21.zip"
+        }
+      ],
+      "draft": false,
+      "prerelease": false
+    },
+    {
+      "tag_name": "v1.0.20",
+      "name": "DSH Launcher 绿色版 v1.0.20",
+      "html_url": "https://github.com/LiuJunheng/DeepSeekHarnessGreen/releases/tag/v1.0.20",
+      "published_at": "2026-08-27T15:22:48Z",
+      "body": "本次更新如下：\n\n## dsh-ollama 一键接入按钮\n- WebUI「设置 → Ollama 设置」面板新增「一键接入」按钮：当自动探测没能在启动/更新后把 Ollama 模型配置好时，点一下即强制重新探测并按当前配置接入，无需保存表单、不改动已持久化的面板配置。\n- 修复「一键接入」点击报错：sctx.settings.mutate 只认 set/unset、不认 remove（坑 42）。\n\n## 发布流程调整\n- 发布源平台改回 Gitee：代码与 tag 提交推送 Gitee 后，GitHub 自动同步；Release 双平台分别上传播发 zip。",
+      "assets": [
+        {
+          "name": "DSH_Launcher_GreenPortable_Online_20260827_v1.0.20.zip",
+          "browser_download_url": "https://github.com/LiuJunheng/DeepSeekHarnessGreen/releases/download/v1.0.20/DSH_Launcher_GreenPortable_Online_20260827_v1.0.20.zip"
+        }
+      ],
+      "draft": false,
+      "prerelease": false
+    },
+    {
+      "tag_name": "v1.0.19",
+      "name": "v1.0.19",
+      "html_url": "https://github.com/LiuJunheng/DeepSeekHarnessGreen/releases/tag/v1.0.19",
+      "published_at": "2026-08-27T11:02:02Z",
+      "body": "v1.0.19（2026-08-27）\n\n## dsh-ollama 全面修复：Ollama 模型终于会调 DSH 工具了\n- 修复接入后模型从不调用工具/网络搜索的根因：补齐 OpenAI 兼容开关 compat（system 角色、max_tokens 字段、工具不带 strict），工具 schema 才能真正送达模型——缺它时工具到不了模型，纵有千军万马也无从调度。\n- 思考控制：qwen3/gemma 等 thinking 模型默认关思考（reasoning_effort=none），token 全部留给工具调用，不再“深思熟虑”烧光输出、还没轮到动手就被截断。\n- 自动上下文容量修复：探测到容量不足自动用 Modelfile 固化 num_ctx 并创建 -32k 变体，DSH 工具定义不再被截断。\n- WebUI「Ollama 设置」面板字段修正：改绑 target* 生效字段，改「默认上下文/输出」不再无效；周期同步保留你在 Models 页手改的模型参数。\n\n绿色版：DSH_Launcher_GreenPortable_Online_20260827_v1.0.19.zip（已含 plugins/ 与 skills/）",
+      "assets": [
+        {
+          "name": "DSH_Launcher_GreenPortable_Online_20260827_v1.0.19.zip",
+          "browser_download_url": "https://github.com/LiuJunheng/DeepSeekHarnessGreen/releases/download/v1.0.19/DSH_Launcher_GreenPortable_Online_20260827_v1.0.19.zip"
+        }
+      ],
+      "draft": false,
+      "prerelease": false
+    },
+    {
+      "tag_name": "v1.0.18",
+      "name": "v1.0.18",
+      "html_url": "https://github.com/LiuJunheng/DeepSeekHarnessGreen/releases/tag/v1.0.18",
+      "published_at": "2026-08-27T03:36:43Z",
+      "body": "v1.0.18（2026-08-27）\n\n## 内置插件全自动同步 · 桌面窗口入口收敛\n- 插件管理全面自动同步，三个入口无需再手动点更新：\n  ① 打开插件管理窗口即自动同步一次；\n  ② 「一键安装内置插件」升级为安装+更新（未装补装、已装增量更新）；\n  ③ 绿色版更新后首次启动自动同步。\n- 解决“源码更新了、已装副本不同步”的老问题——正是粮草已动，三军自随，不再出现旧副本一直 404 的窘境。\n- 桌面窗口入口收敛：移除 desktop-shell.bat 独立双击入口，桌面窗口统一从启动器GUI「桌面窗口」按钮进入（功能一致且无黑窗闪烁）。\n\n## 官方 @ 引用插入\n- 文件浏览/侧边栏右键新增「以官方 @ 引用插入」，衔接新版 DSH 官方 @+文件机制，草稿内即可 @ 会话工作目录文件，发送时自动序列化为相对路径。\n\n绿色版：DSH_Launcher_GreenPortable_Online_20260827_v1.0.18.zip（已含 plugins/ 与 skills/）",
+      "assets": [
+        {
+          "name": "DSH_Launcher_GreenPortable_Online_20260827_v1.0.18.zip",
+          "browser_download_url": "https://github.com/LiuJunheng/DeepSeekHarnessGreen/releases/download/v1.0.18/DSH_Launcher_GreenPortable_Online_20260827_v1.0.18.zip"
+        }
+      ],
+      "draft": false,
+      "prerelease": false
+    },
+    {
+      "tag_name": "v1.0.17",
+      "name": "v1.0.17",
+      "html_url": "https://github.com/LiuJunheng/DeepSeekHarnessGreen/releases/tag/v1.0.17",
+      "published_at": "2026-08-26T08:12:06Z",
+      "body": "??? v1.0.17\n\n- ??:??????? Gitee /releases ?????????????,??? created_at ?? + per_page=100(???????????????)?",
+      "assets": [
+        {
+          "name": "DSH_Launcher_GreenPortable_Online_20260826_v1.0.17.zip",
+          "browser_download_url": "https://github.com/LiuJunheng/DeepSeekHarnessGreen/releases/download/v1.0.17/DSH_Launcher_GreenPortable_Online_20260826_v1.0.17.zip"
+        }
+      ],
+      "draft": false,
+      "prerelease": false
+    },
+    {
+      "tag_name": "v1.0.16",
+      "name": "v1.0.16",
+      "html_url": "https://github.com/LiuJunheng/DeepSeekHarnessGreen/releases/tag/v1.0.16",
+      "published_at": "2026-08-25T14:27:34Z",
+      "body": "## v1.0.16 更新内容\n\n- **用量统计接入 DeepSeek 真实余额 (#109)**：设置页顶部新增余额卡（总余额/充值余额/赠金余额/API 可用），每条对话消息行末尾显示当前余额与预估消耗，支持一键刷新。\n- **兼容非 DeepSeek 账户不报错**：未配置 API Key 或非 DeepSeek 账户时，余额区显示平和提示，其余功能完全不受影响。API Key 优先从环境变量 `DEEPSEEK_API_KEY` 读取，其次从 `DSH_HOME/.credentials.yaml` 解析，仅服务端使用不暴露前端。\n- **内置插件深浅主题适配收口 (#106/#108)**：用量统计等插件固定浅框深字配色，页面级文字保持主题自适应，深色主题可读性修复。\n- **观星插件选目录弹窗置顶 (#104)**：Windows 交互弹窗模态置顶，避免被遮挡。\n- 重打 DSH_Launcher.exe / DSH_Update.exe。\n\n绿色便携整零整合版，开箱即用。",
+      "assets": [
+        {
+          "name": "DSH_Launcher_GreenPortable_Online_20260825_v1.0.16.zip",
+          "browser_download_url": "https://github.com/LiuJunheng/DeepSeekHarnessGreen/releases/download/v1.0.16/DSH_Launcher_GreenPortable_Online_20260825_v1.0.16.zip"
+        }
+      ],
+      "draft": false,
+      "prerelease": false
+    },
+    {
+      "tag_name": "v1.0.15",
+      "name": "v1.0.15 内置背景影画插件「观星」",
+      "html_url": "https://github.com/LiuJunheng/DeepSeekHarnessGreen/releases/tag/v1.0.15",
+      "published_at": "2026-08-24T11:15:29Z",
+      "body": "## v1.0.15 内置背景影画插件「观星」\n\n> 军师夜观天象，见七星聚於紫微，乃成「观星」之阵，令此阁自此有影有声。\n\n### 内置插件 · 背景影画（观星，dsh-media-background）\n- 选定目录自动列出视频，加入播放清单循环播放画面与配乐作为背景。\n- **Windows 原生目录选择**优先：点击「选目录」调用系统文件夹选择框；不可用或取消时回退网页分层浏览。\n- **视频层级置底**：视频插到页面最底层，工作区文字清楚浮於影画之上。\n- **动态背景**：启动视频时背景全透明、只留影画镶衬；尚未启动视频时回归原生纯色壁纸兜底。\n- **浓度调整只改影像透明度**，不影响工具面板与字体；设置界面保持不透明、操作如常。\n- 目录递归扫描（深度 6）+ 播放清单自动接续循环。\n\n### 其他\n- 提升绿色版更新源、端口自清理、桌面版去重分等既有能力稳定性。\n\n> 架构如星河，观星可佐战局 —— 尽在《DeepSeek Harness 绿色整合版》。",
+      "assets": [
+        {
+          "name": "DSH_Launcher_GreenPortable_Online_20260824_v1.0.15.zip",
+          "browser_download_url": "https://github.com/LiuJunheng/DeepSeekHarnessGreen/releases/download/v1.0.15/DSH_Launcher_GreenPortable_Online_20260824_v1.0.15.zip"
+        }
+      ],
+      "draft": false,
+      "prerelease": false
+    },
+    {
+      "tag_name": "v1.0.14",
+      "name": "v1.0.14",
+      "html_url": "https://github.com/LiuJunheng/DeepSeekHarnessGreen/releases/tag/v1.0.14",
+      "published_at": "2026-08-20T15:31:37Z",
+      "body": "v1.0.14（2026-08-20）\n\n## 桌面版「开窗」更顺、图标归位\n- 打开去重改「分机制」：手动点按钮不再被“已存在”挡住，点一下即见窗口；只有自动打开才排重——正如出师须传调令，手下不再误报“军情已达”。\n- 桌面版在线判定改为「进程身份」（记录 pid + 探测进程存活），不再依赖网页心跳，更稳更准。\n- 修复桌面窗口沿用默认图标：改由 WebView2 窗体直接加载绿色鲸鱼图标。\n- 服务未启动时桌面窗口先显示“请先启动服务器”提示页，服务就绪后自动载入界面。\n\n绿色版：DSH_Launcher_GreenPortable_Online_20260820_v1.0.14.zip（已含 plugins/ 与 skills/）",
+      "assets": [
+        {
+          "name": "DSH_Launcher_GreenPortable_Online_20260821_v1.0.14.zip",
+          "browser_download_url": "https://github.com/LiuJunheng/DeepSeekHarnessGreen/releases/download/v1.0.14/DSH_Launcher_GreenPortable_Online_20260821_v1.0.14.zip"
+        }
+      ],
+      "draft": false,
+      "prerelease": false
+    },
+    {
+      "tag_name": "v1.0.13",
+      "name": "v1.0.13",
+      "html_url": "https://github.com/LiuJunheng/DeepSeekHarnessGreen/releases/tag/v1.0.13",
+      "published_at": "2026-08-20T10:51:13Z",
+      "body": "v1.0.13（2026-08-20）\n\n## 侧边栏「任务」页升级 AI 状态卡\n- 明确展示 AI 当前任务目标（会话标题）、执行状态与工作目录。\n- 状态徽标：执行中=蓝点呼吸动画／已完成=绿点／空闲=灰点。\n- 无会话 / 无后台任务时给出清晰的中文提示，不再“看着像没绑定到东西”。\n\n## 更新\n- 默认绑定地址 dsh_host 改回 127.0.0.1（仅本机访问，更安全；局域网可在设置里切换）。\n- DSH_Launcher.exe / DSH_Update.exe 重打包（About 显示 v1.0.13）。\n\n绿色版：DSH_Launcher_GreenPortable_Online_20260820_v1.0.13.zip（已含 plugins/ 与 skills/）",
+      "assets": [
+        {
+          "name": "DSH_Launcher_GreenPortable_Online_20260820_v1.0.13.zip",
+          "browser_download_url": "https://github.com/LiuJunheng/DeepSeekHarnessGreen/releases/download/v1.0.13/DSH_Launcher_GreenPortable_Online_20260820_v1.0.13.zip"
+        }
+      ],
+      "draft": false,
+      "prerelease": false
+    },
+    {
+      "tag_name": "v1.0.12",
+      "name": "v1.0.12",
+      "html_url": "https://github.com/LiuJunheng/DeepSeekHarnessGreen/releases/tag/v1.0.12",
+      "published_at": "2026-08-20T09:18:40Z",
+      "body": "v1.0.12（2026-08-20）\n\n## dsh 核心更新逻辑优化\n- 检查更新改走 npm：一次读取官方 `latest` / `next` 两个版本标签，都可选装。\n- 只提示比当前已装版本更新的版本（修复“已是 stable 却仍提示再次覆盖”的误报）。\n- 点选版本后两段式确认：先展示该版本官方发布说明（GitHub Release note），确认后才开始升级。\n- 升级前自动备份当前版本，可随时在“数据维护”里清理。\n\n## 更新\n- DSH_Launcher.exe / DSH_Update.exe 重打包（About 显示 v1.0.12）。\n\n绿色版：DSH_Launcher_GreenPortable_Online_20260820_v1.0.12.zip（已含 plugins/ 与 skills/）",
+      "assets": [
+        {
+          "name": "DSH_Launcher_GreenPortable_Online_20260820_v1.0.12.zip",
+          "browser_download_url": "https://github.com/LiuJunheng/DeepSeekHarnessGreen/releases/download/v1.0.12/DSH_Launcher_GreenPortable_Online_20260820_v1.0.12.zip"
+        }
+      ],
+      "draft": false,
+      "prerelease": false
+    },
+    {
+      "tag_name": "v1.0.11",
+      "name": "v1.0.11",
+      "html_url": "https://github.com/LiuJunheng/DeepSeekHarnessGreen/releases/tag/v1.0.11",
+      "published_at": "2026-08-19T14:08:54Z",
+      "body": "## v1.0.11 绿色版\n\n### 更新内容\n- 🌱 **Gitee 下载双级兜底**：GitHub 绿色版更新下载失败时，自动切换到 Gitee 镜像源重试同版本（查询与下载两级兜底），并带版本防降级判断，最多避免\"卡在更新\"。\n- 📘 **README 营销化优化**：新增\"亮点速览\"、内置 6 款插件一览表、插件/会话管理章节整合、常见问题精简；删除\"专属图标\"等自夸式表述；开源许可统一为 Apache License 2.0。\n- 📦 **统一发布约定**：自本版本起，Release 仅发布单个绿色 zip（插件与技能已内置其中）。\n\n### 内置 6 款插件（随绿色版分发）\n- **dsh-file-browser**：WebUI 文件浏览 / 预览 / 发送进对话\n- **dsh-archive-purge**：\"清理归档\"页只读查看已归档会话\n- **dsh-session-rewind**：会话回退，一键派生干净续聊\n- **dsh-session-import**：会话 ZIP / JSONL 导回本机\n- **dsh-usage-stats**：用量统计 + 每条消息 token / 预估费用\n- **dsh-sidebar-lite**：WebUI 右侧边栏（文件 / 预览 / 浏览器 / 终端 / 任务）\n\n所有插件均为纯插件（不修改官方文件），与绿色版一起以 Apache License 2.0 开源。\n\n---\n\n**下载使用**：下载本 Release 的绿色 zip，解压后双击 `DSH_Launcher.exe`（或 `start.bat`），首次启动点\"安装环境\"即可一键部署。绿色便携、不装系统、不写注册表，整目录可直接拷贝携带。",
+      "assets": [
+        {
+          "name": "DSH_Launcher_GreenPortable_Online_20260820_v1.0.11.zip",
+          "browser_download_url": "https://github.com/LiuJunheng/DeepSeekHarnessGreen/releases/download/v1.0.11/DSH_Launcher_GreenPortable_Online_20260820_v1.0.11.zip"
+        }
+      ],
+      "draft": false,
+      "prerelease": false
+    },
+    {
+      "tag_name": "v1.0.10",
+      "name": "v1.0.10",
+      "html_url": "https://github.com/LiuJunheng/DeepSeekHarnessGreen/releases/tag/v1.0.10",
+      "published_at": "2026-08-19T09:35:16Z",
+      "body": "v1.0.10 (2026-08-19)\n\n## 新增\n- 内置插件 dsh-session-import（会话导入）：支持将旧会话批量导入新库。\n- launcher 启动时按 node.exe 自动放行 3080 端口防火墙规则（需求 #54），解决局域网手机连不上。\n\n## 修复\n- 局域网 http 访问下工作区/会话记录异常的 crypto.randomUUID polyfill。\n\n## 更新\n- DSH_Launcher.exe / DSH_Update.exe 重打包（About 显示 v1.0.10）。\n\n绿色版：DSH_Launcher_GreenPortable_Online_20260819_v1.0.10.zip",
+      "assets": [
+        {
+          "name": "DSH_Launcher_GreenPortable_Online_20260819_v1.0.10.zip",
+          "browser_download_url": "https://github.com/LiuJunheng/DeepSeekHarnessGreen/releases/download/v1.0.10/DSH_Launcher_GreenPortable_Online_20260819_v1.0.10.zip"
+        }
+      ],
+      "draft": false,
+      "prerelease": false
+    },
+    {
+      "tag_name": "v1.0.9",
+      "name": "DeepSeek Harness Green v1.0.9",
+      "html_url": "https://github.com/LiuJunheng/DeepSeekHarnessGreen/releases/tag/v1.0.9",
+      "published_at": "2026-08-18T10:32:56Z",
+      "body": "## v1.0.9 发布说明\r\n\r\n本次更新（2026-08-18）：\r\n\r\n### 新增\r\n- 关于对话框新增 **Gitee 仓库地址** 与「打开 Gitee 仓库」跳转按钮，国内访问 GitHub 不便时可一键直达 Gitee 仓库页\r\n- 绿色版更新通道新增 **Gitee 发布版附件** 直连下载（Gitee 仓库已建 Release，不再只靠整仓快照兜底）\r\n\r\n### 修复\r\n- 修复目标机缺 VC++ 运行库时报 `Failed to load Python DLL`：exe 已内嵌全部 VC 运行库三件套\r\n- 绿色版自更新改为**独立更新程序**（DSH_Update.exe），运行中的 exe 无法原地覆盖问题已解决（自我复制迁移）\r\n\r\n### 说明\r\n- 绿色整合版：双击即用，所有运行时依赖（便携 Node / 内置 Python / dsh 本体）全部本地化在程序目录，不写用户主目录、不占 C 盘\r\n- 更新只更新启动器自身，不覆盖 config.json（你的设置）与你的会话数据\r\n- 分发 zip：DSH_Launcher_GreenPortable_Online_20260818_v1.0.9.zip（约 17MB，新机联网自动补全环境）\r\n\r\n### 下载\r\n- GitHub：https://github.com/LiuJunheng/DeepSeekHarnessGreen/releases/latest\r\n- Gitee 镜像：https://gitee.com/liujunheng/DeepSeekHarnessGreen/releases\r\n",
+      "assets": [
+        {
+          "name": "DSH_Launcher_GreenPortable_Online_20260818_v1.0.9.zip",
+          "browser_download_url": "https://github.com/LiuJunheng/DeepSeekHarnessGreen/releases/download/v1.0.9/DSH_Launcher_GreenPortable_Online_20260818_v1.0.9.zip"
+        },
+        {
+          "name": "DSH_Skill_dsh-deploy-maintain_20260818.zip",
+          "browser_download_url": "https://github.com/LiuJunheng/DeepSeekHarnessGreen/releases/download/v1.0.9/DSH_Skill_dsh-deploy-maintain_20260818.zip"
+        }
+      ],
+      "draft": false,
+      "prerelease": false
+    },
+    {
+      "tag_name": "v1.0.8",
+      "name": "v1.0.8",
+      "html_url": "https://github.com/LiuJunheng/DeepSeekHarnessGreen/releases/tag/v1.0.8",
+      "published_at": "2026-08-17T17:02:24Z",
+      "body": "## v1.0.8（2026-08-18）\n\n### 新增\n- **启动前自动清理占用端口的孤儿 dsh 进程**（需求 #46）：手动点「启动服务」时自动检测并清理残留的 dsh 进程，避免 `EADDRINUSE` 导致新进程启动即退出。严格校验 dsh 特征（node + bin.js + web + --port）才清理，不误杀其它程序。\n- 内置插件 `dsh-file-browser` 更新：\n  - **v0.3.0**：浏览弹窗**可自由拖动 + 三路拉伸**（标题栏拖动移动，右边缘 / 下边缘 / 右下角拉伸；最小 520×380）；大文件改为「前部预览 + 再看后面一段」分批加载，不再直接报错；图片预览上限放宽到 32MB；二进制文件给 hex/ASCII 嗅探网格。\n  - **v0.3.1**：弹窗**默认路径改为当前会话工作目录优先**（会话 header.cwd → 工作区注册表根 → 显式 workspaceRoot），不再落到 dsh 程序目录 `runtime\\dsh`。\n\n### 修复\n- 服务端口被残留进程占用时，启动器现在会自动清理后再启动，不会出现「服务已就绪但进程立刻退出」。\n\n### 其它\n- 文档同步：DEV_NOTES 需求 #44 / #45 / #46；SKILL.md 新增 3.11 小节；README / README_EN 版本引用更新。\n\n---\n**打包内容与 GitHub 仓库 main 分支一致**（仅排除开发侧文件 `DEV_NOTES.md`、`.gitignore`）：`launcher.py`、`DSH_Launcher.exe`、`start.bat`、`stop.bat`、`build_exe.bat`、`config.json`、`README.md`、`README_EN.md`、`LICENSE`、`plugins/`、`skills/dsh-deploy-maintain/`。\n\n绿色版更新通道：启动器 GUI「检查绿色版更新」即可在线升级到 v1.0.8。\n",
+      "assets": [
+        {
+          "name": "DSH_Launcher_GreenPortable_Online_20260818_v1.0.8.zip",
+          "browser_download_url": "https://github.com/LiuJunheng/DeepSeekHarnessGreen/releases/download/v1.0.8/DSH_Launcher_GreenPortable_Online_20260818_v1.0.8.zip"
+        },
+        {
+          "name": "DSH_Skill_dsh-deploy-maintain_20260818.zip",
+          "browser_download_url": "https://github.com/LiuJunheng/DeepSeekHarnessGreen/releases/download/v1.0.8/DSH_Skill_dsh-deploy-maintain_20260818.zip"
+        }
+      ],
+      "draft": false,
+      "prerelease": false
+    },
+    {
+      "tag_name": "v1.0.7",
+      "name": "v1.0.7",
+      "html_url": "https://github.com/LiuJunheng/DeepSeekHarnessGreen/releases/tag/v1.0.7",
+      "published_at": "2026-08-17T04:58:04Z",
+      "body": "# DeepSeek Harness 绿色整合版启动器 v1.0.7\n\n**绿色整合 · 双击即用 · 整目录拷走即用**（Node / dsh / 会话数据全部本地化，不写用户主目录、不装系统环境）。\n\n## 本版更新（v1.0.7）\n- **修复本机模式 /api 403「城门失守」**：Chrome 150 起同源请求的 Origin 头不再带端口，官方按\"带端口精确比较\"误判本机 /api 请求来自外地 → `host.pickDirectory`、`host.describe` 等特权/普通 API 全部 403。本版改按 **hostname 比较（忽略端口）**，本机模式恢复通畅；跨站伪造 Origin 依旧拒之门外（\"关隘不失，防线如故\"）。\n- **用量管理价格更新为官方【高峰时段】默认价**：DeepSeek 官方 2026-08-17 起改为峰谷定价（高峰北京时间 9:00-12:00 / 14:00-18:00，为低谷 2 倍），本版默认取高峰价（估算偏保守）：v4-flash 命中 0.10 / 未命中 3.0 / 输出 9.0；v4-pro 命中 0.30 / 未命中 9.0 / 输出 27.0（元/百万 tokens）。价格表仍可在「设置 → 用量统计」按实际价格修改。\n- **build_exe.bat 注释修复**：损坏注释改为纯 ASCII 英文；脚本实测不闪退、增量构建正常。\n- **发布默认 config.json 恢复本机模式**：新用户开箱默认仅本机访问，需要局域网请在 GUI「网络设置」自行开启。\n\n## 资产说明\n- **绿色分发 zip**（精简在线版，新机联网自动下载 Node / Python / dsh；含中文 README + 英文 README + DSH 部署维护 Skill 目录）\n- 本版起**不再单独打包 Skill zip**，`skills/dsh-deploy-maintain/` 目录随绿色 zip 一并分发。\n\n## 历史版本\n- v1.0.6：局域网受信任主机精确语义 + 任务栏/托盘双常驻 + 专属图标放大 + 英文 README\n- v1.0.5：启动器单实例检测（防重复启动，命名互斥量 + 旧窗口激活）\n- v1.0.4：绿色版自更新三项修复（本地版本号恒 1.0.1 / ping 弹窗闪退 / 插件被覆盖错位）\n- v1.0.3：会话管理支持恢复（取消归档）+ 会话回退插件\n- v1.0.2：绿色版自更新双通道 + 文件浏览插件\n",
+      "assets": [
+        {
+          "name": "DSH_Launcher_GreenPortable_Online_20260817_v1.0.7.zip",
+          "browser_download_url": "https://github.com/LiuJunheng/DeepSeekHarnessGreen/releases/download/v1.0.7/DSH_Launcher_GreenPortable_Online_20260817_v1.0.7.zip"
+        }
+      ],
+      "draft": false,
+      "prerelease": false
+    },
+    {
+      "tag_name": "v1.0.6",
+      "name": "v1.0.6",
+      "html_url": "https://github.com/LiuJunheng/DeepSeekHarnessGreen/releases/tag/v1.0.6",
+      "published_at": "2026-08-16T15:57:24Z",
+      "body": "# DeepSeek Harness 绿色整合版启动器 v1.0.6\n\n**绿色整合 · 双击即用 · 整目录拷走即用**（Node / dsh / 会话数据全部本地化，不写用户主目录、不装系统环境）。\n\n本次发布新增英文说明文档 **README_EN.md**（随版本翻译一次，供国际用户参考，中文版为准）。\n\n## 本版更新（v1.0.6）\n- **局域网受信任主机精确语义**：不填 = 绑定局域网时自动信任全部局域网 IP；填了任意一个 = 只信任填写的地址，不再自动全局域网放行（\"画地为牢，非请莫入\"）。\n- **任务栏 + 托盘图标双常驻**：最小化只进任务栏（任务栏图标保留），托盘图标从启动起常驻，不再出现\"任务栏没了、托盘也没了\"的误解。\n- **专属图标优化**：绿色小鲸鱼放大铺满、去掉外围绿色圈，识别度更高。\n- **产品名统一**：「绿色便携版」→「绿色整合版」；「一键启动器」→「绿色整合版启动器」。\n- **安装进度实时显示**：首次安装环境时 npm/pnpm/插件命令逐行实时输出，不再像\"卡死\"。\n- **.bat 全部统一 ASCII + CRLF**，避免 Windows cmd 编码问题。\n\n## 使用\n解压 → 双击 `start.bat` 或 `DSH_Launcher.exe` → 首次点【安装环境】→【启动服务】→ 网页填 API Key、选工作区即可。\n\n## 资产说明\n- **绿色分发 zip**（精简在线版，新机联网自动下载 Node / Python / dsh；含中文 README + 英文 README）\n- **DSH 经验 Skill 打包**（部署 / 维护 / 插件开发经验）\n\n## 历史版本\n- v1.0.5：启动器单实例检测（防重复启动，命名互斥量 + 旧窗口激活）\n- v1.0.4：绿色版自更新三项修复（本地版本号恒 1.0.1 / ping 弹窗闪退 / 插件被覆盖错位）\n- v1.0.3：会话管理支持恢复（取消归档）+ 会话回退插件\n- v1.0.2：绿色版自更新双通道 + 文件浏览插件\n",
+      "assets": [],
+      "draft": false,
+      "prerelease": false
+    },
+    {
+      "tag_name": "v1.0.5",
+      "name": "v1.0.5",
+      "html_url": "https://github.com/LiuJunheng/DeepSeekHarnessGreen/releases/tag/v1.0.5",
+      "published_at": "2026-08-16T10:56:12Z",
+      "body": "## v1.0.5（2026-08-16）\n\n### 新增功能\n- **启动器单实例检测（防重复启动）**：已有一个启动器在运行时（含最小化到任务栏 / 隐藏到系统托盘），再次打开不会重复启动服务、不占用额外资源，而是直接把已运行的窗口调到前台并恢复显示。\n- 实现方式：Windows 命名互斥量 + 旧窗口激活（FindWindowW / ShowWindow SW_RESTORE / SetForegroundWindow / BringWindowToTop），纯 Win32，零第三方依赖。\n\n### 内置插件（随绿色版同步分发）\n- `dsh-archive-purge`：会话清理管理\n- `dsh-file-browser`：WebUI 文件浏览\n- `dsh-session-rewind`：会话回退\n- `dsh-usage-stats`：用量统计\n\n### 说明\n- 绿色版更新为双通道：官方核心（dsh 本体）走「检查更新」，绿色版外围（本启动器/插件/文档）走「检查绿色版更新」。\n- 覆盖安装不替换 `config.json` 与 `runtime/`，旧文件自动备份到 `runtime/update/backup/`。\n\n### 资产\n- `DSH_Launcher_GreenPortable_Online_20260816_v1.0.5.zip`：绿色便携版（免安装，双击 `DSH_Launcher.exe` 即可）\n- `DSH_Skill_dsh-deploy-maintain_20260816.zip`：部署维护与插件开发经验 Skill\n",
+      "assets": [],
+      "draft": false,
+      "prerelease": false
+    },
+    {
+      "tag_name": "v1.0.4",
+      "name": "v1.0.4",
+      "html_url": "https://github.com/LiuJunheng/DeepSeekHarnessGreen/releases/tag/v1.0.4",
+      "published_at": "2026-08-15T17:05:19Z",
+      "body": "# DeepSeek Harness 一键启动器 绿色便携版 v1.0.4\n\n修复三项重要的自动更新问题（需求 #19 / #20 / #21）。\n\n## 本次修复\n\n1. **本地版本号恒为 1.0.1、反复提示更新（需求 #20）**\n   - 根因：`DEFAULT_CONFIG` 残留 `green_version: \"1.0.1\"` 默认值，`green_local_version()` 优先读合并后 config，导致版本号始终显示 1.0.1。\n   - 修复：删除 DEFAULT_CONFIG 中的 green_version 默认值（`GREEN_VERSION` 常量成为版本号唯一来源）；`green_local_version()` 改为直接读取原始 config.json，仅当用户显式覆盖时才生效。\n\n2. **更新时不断弹出 ping 窗口、闪退、无法完成安装（需求 #19）**\n   - 根因：update_apply.bat 用 `ping -n` 做延迟。分离进程（无控制台）调用控制台程序 ping.exe 会新建控制台窗口闪烁；且系统 ping.exe 损坏时报 0xc0000142 错误弹窗。\n   - 修复：新增 `sleep_helper.vbs`，改用 `wscript.exe`（GUI 子系统，无窗口）执行 VBScript 实现延迟，彻底替代 ping/timeout/choice。\n\n3. **自动更新后插件被覆盖到 plugins 外面（需求 #21）**\n   - 根因：发布侧 Compress-Archive 传插件子路径，PowerShell 把目录直接打在 zip 根、丢掉 plugins/ / skills/ 前缀，覆盖时错位拷到程序根目录。\n   - 修复（双保险）：① 发布侧打包命令改传目录名 `\"plugins\"` / `\"skills\"`，zip 内保留前缀；② 更新侧新增 `_normalize_update_structure()` 解压后归位错位目录，update_apply.bat 新增第 2.5 步清理程序根目录的错位残留（只删已知旧目录，不碰用户数据/config/runtime）。\n\n## 资产\n- 绿色便携版安装包：`DSH_Launcher_GreenPortable_Online_20260816_v1.0.4.zip`\n- 经验 Skill 包：`DSH_Skill_dsh-deploy-maintain_20260816.zip`\n\n## 升级方式\n双击 DSH_Launcher.exe → 点「检查绿色版更新」即可自动下载覆盖安装；新装用户直接解压绿色 zip 使用。\n",
+      "assets": [],
+      "draft": false,
+      "prerelease": false
+    },
+    {
+      "tag_name": "v1.0.3",
+      "name": "v1.0.3",
+      "html_url": "https://github.com/LiuJunheng/DeepSeekHarnessGreen/releases/tag/v1.0.3",
+      "published_at": "2026-08-15T15:27:14Z",
+      "body": "DeepSeek Harness 一键启动器（绿色便携版）v1.0.3\n\n### 更新内容\n- **会话管理支持「恢复（取消归档）」**：GUI「数据维护 → 会话管理」弹窗新增「恢复选中」按钮——勾选已归档（隐藏）会话后，可选择**恢复**（取消归档、不删任何数据、日志与工作区归属完整保留）或**永久删除**；并新增 CLI `--restore-session <ID>`（与 `--purge-session` 对称）\n- **WebUI「清理归档」改只读引导**：明确提示归档会话的删除/恢复请前往本机启动器 GUI 操作（先停止服务 → 数据维护 → 会话管理），WebUI 不再提供删除入口\n- **新增内置插件 dsh-session-rewind（会话回退）**：解决 dsh 会话被工具运行时失效（`Cannot read properties of undefined (reading 'prepare')`）**永久毒化**的问题——崩溃回合在日志里留下孤儿 tool_calls，之后每轮都被 API 400 拒绝。WebUI「设置 → 会话回退」可列出全部会话 →「分析」逐回合（用户问题/步骤数/工具调用数/错误码统计/是否完成）→ 在任意**已完成**回合点「回退到此」，走官方 session.fork 派生一个干净的续接会话并自动打开（原会话保留，可再交「会话管理」清理）；配套 tools/ 提供服务停止时的离线原地回退 rewind-session.mjs 与诊断守卫补丁 apply-agentloop-guard.mjs\n- **经验 Skill 更新**：SKILL.md 新增「3.5 会话回退」小节 + 速查表 + 部署检查清单，同步会话恢复/会话回退全套经验\n- 版本号升至 v1.0.3\n\n### 分发资产\n- DSH_Launcher_GreenPortable_Online_20260815_v1.0.3.zip：绿色版分发包（新机联网后由启动器自动装环境，约 8.9MB）\n- DSH_Skill_dsh-deploy-maintain_20260815.zip：DSH 部署/维护/插件开发经验 Skill（TRAE 可安装）\n",
+      "assets": [],
+      "draft": false,
+      "prerelease": false
+    },
+    {
+      "tag_name": "v1.0.2",
+      "name": "v1.0.2",
+      "html_url": "https://github.com/LiuJunheng/DeepSeekHarnessGreen/releases/tag/v1.0.2",
+      "published_at": "2026-08-15T12:18:30Z",
+      "body": "DeepSeek Harness 一键启动器（绿色便携版）v1.0.2\n\n### 更新内容\n- **新增内置插件 dsh-file-browser**：WebUI 文件列表 + 选中预览 + 右键「添加到输入框」（插入路径/内容/复制路径）\n- **绿色版自更新（双通道）**：官方核心（dsh npm 包）与外围（启动器/插件/文档）两条完全独立的更新通道；外围覆盖时跳过 config.json 与 runtime/，旧文件自动备份到 runtime/update/backup/ 可回退\n- **dsh-archive-purge 改版**：WebUI「清理归档」改只读展示，永久删除统一走 GUI「数据维护」区（可勾选会话）\n- **经验 Skill 更新**：同步 dsh-file-browser 双端加载、useInput 条件调用等避坑（#39-#42）\n- 版本号升至 v1.0.2\n\n### 分发资产\n- DSH_Launcher_GreenPortable_Online_20260815_v1.0.2.zip：绿色版分发包（新机联网后由启动器自动装环境，约 8.9MB）\n- DSH_Skill_dsh-deploy-maintain_20260815.zip：DSH 部署/维护/插件开发经验 Skill（TRAE 可安装）\n",
+      "assets": [],
+      "draft": false,
+      "prerelease": false
+    },
+    {
+      "tag_name": "v1.0.1",
+      "name": "v1.0.1 绿色便携版 dsh 一键启动器",
+      "html_url": "https://github.com/LiuJunheng/DeepSeekHarnessGreen/releases/tag/v1.0.1",
+      "published_at": "2026-08-15T09:37:22Z",
+      "body": "## v1.0.1 更新内容\n\n- 清理归档支持选择会话：WebUI 设置清理归档从一键清空全部升级为列表勾选+选择清理\n- 修复 HTTP 405：插件路由注册后立即被注销的 bug（ctx.effect 误用）\n- 新增 dsh-deploy-maintain 经验 Skill：部署/维护/插件开发全套经验\n- README / DEV_NOTES 同步更新\n\n## 资产\n\n- DSH_Launcher_GreenPortable_Online_20260815_v1.0.1.zip：轻量分发版（不含 runtime，新机联网自动下载环境）\n- DSH_Skill_dsh-deploy-maintain_20260815.zip：TRAE 经验 Skill 打包",
+      "assets": [],
+      "draft": false,
+      "prerelease": false
+    },
+    {
+      "tag_name": "v1.0.0",
+      "name": "v1.0.0 绿色便携版 dsh 一键启动器",
+      "html_url": "https://github.com/LiuJunheng/DeepSeekHarnessGreen/releases/tag/v1.0.0",
+      "published_at": "2026-08-15T06:43:16Z",
+      "body": "卧龙出山，一键部署 —— DeepSeek Harness 绿色便携启动器 v1.0.0\n\n本版如诸葛锦囊：解压即用，无需安装任何环境。绿色便携：Node/dsh/缓存/会话全在程序目录 runtime 内，不写用户主目录。\n\n【本次更新要点】\n- 工作区自动解析：不再写死目录，自动检测工作区与临时目录冲突，解决 Windows ACL 报错 'Windows ACL temp root must be outside the workspace'，冲突时自动用程序目录内 workspace 子目录，config.json 的 default_workspace 可自定义\n- 内置会话删除插件 dsh-archive-purge：网页「设置→清理归档」永久删除已归档会话，启动器侧配套数据维护（清理归档/删除会话）\n- 插件安装自动修复：自动清除 package.json 的 UTF-8 BOM，避免 dsh JSON 解析崩溃\n- 本地插件一键安装：插件管理支持「选择本地插件文件夹安装…」\n- 检查更新：GUI 一键查询 dsh 最新版并备份升级\n\n【快速上手】\n1. 解压到任意目录，双击 start.bat 或 DSH_Launcher.exe\n2. 点【安装环境】自动下载便携 Node/Python/dsh（需联网）\n3. 点【启动服务】，浏览器打开 127.0.0.1:3080，填 DeepSeek API Key，选工作区即可\n\n更多详见 README.md",
+      "assets": [],
+      "draft": false,
+      "prerelease": false
+    }
+  ]
+}

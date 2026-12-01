@@ -1,0 +1,5 @@
+# dsh-d-brand —— DSH bundle patch
+- insert:
+    - id: d-brand
+      name: dsh-d-brand
+      displayName: D版兄弟专用

@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta name="sogou_site_verification" content="O4afKlnKWL" />
+<meta charset="UTF-8">
+  <!-- Favicon & Icons -->
+  <link rel="icon" type="image/x-icon" href="./assets/favicon.ico">
+  <link rel="shortcut icon" type="image/x-icon" href="./assets/favicon.ico">
+  <link rel="apple-touch-icon" sizes="256x256" href="./assets/apple-touch-icon.png">
+  <!-- Social sharing -->
+  <meta property="og:image" content="https://dsh-green.website/assets/og-image.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:image" content="https://dsh-green.website/assets/og-image.png">
+  <meta name="baidu-site-verification" content="codeva-Ll8XkairX3" />
+  <meta name="google-adsense-account" content="ca-pub-4210397233262199" />
+  <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-4210397233262199" crossorigin="anonymous"></script>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="DeepSeek Harness (DSH) 桌面绿色整合版启动器 - 请选择语言 / DeepSeek Harness (DSH) Desktop Green Portable Launcher - Choose your language">
+  <link rel="canonical" href="https://dsh-green.website/">
+  <link rel="alternate" hreflang="zh-CN" href="https://dsh-green.website/zh/">
+  <link rel="alternate" hreflang="zh-TW" href="https://dsh-green.website/zh-Hant/">
+  <link rel="alternate" hreflang="en" href="https://dsh-green.website/en/">
+  <link rel="alternate" hreflang="x-default" href="https://dsh-green.website/">
+  <title>DeepSeek Harness · 选择语言 / Choose Language</title>
+  <link rel="stylesheet" href="./assets/style.css?v=3.9">
+  <script>
+    // Language auto-detection (三语: 简体 zh/ 繁体 zh-Hant/ 英文 en/):
+    // 1) localStorage override (dshe-lang-preference = zh / zh-Hant / en) 优先
+    //    兼容旧值 zh-Hans / zh-TW 等 —— 映射到三值
+    // 2) 否则检测 navigator.language / navigator.languages:
+    //    zh-TW / zh-HK / zh-MO / zh-hant* => 繁体 zh-Hant/
+    //    zh-CN / zh-SG / zh* => 简体 zh/
+    //    其他 => en/
+    // 使用相对路径 ./xx/ —— file:// 本地 / 线上 Pages 均正确
+    (function() {
+      var PREF_KEY = 'dshe-lang-preference';
+      var saved = null;
+      try { saved = localStorage.getItem(PREF_KEY); } catch (e) { /* no-op */ }
+      // 统一映射: 旧值 zh-Hans / zh / zh-CN 全部到 'zh' (简体)
+      var NORMALIZE = {
+        'zh-Hans': 'zh',   // 旧精确标签 → 简体目录
+        'zh-TW':   'zh-Hant',
+        'zh-HK':   'zh-Hant',
+        'zh-MO':   'zh-Hant',
+        'zh-Hant': 'zh-Hant',
+      };
+      var target = null;
+      if (saved) {
+        var norm = NORMALIZE[saved] || saved;
+        if (norm === 'zh' || norm === 'zh-Hant' || norm === 'en') {
+          target = './' + norm + '/';
+        }
+      }
+      if (!target) {
+        var langs = navigator.languages ? navigator.languages.slice() : [navigator.language || 'en'];
+        var normLangs = langs.map(function(l) { return l.toLowerCase(); });
+        var isTraditional = normLangs.some(function(l) {
+          return l === 'zh-tw' || l === 'zh-hk' || l === 'zh-mo' || l.indexOf('zh-hant') === 0;
+        });
+        if (isTraditional) {
+          target = './zh-Hant/';
+        } else if (normLangs.some(function(l) { return l.indexOf('zh') === 0; })) {
+          target = './zh/';
+        } else {
+          target = './en/';
+        }
+      }
+      // Redirect via replace so this entry page doesn't pollute the history stack.
+      window.location.replace(target);
+    })();
+  </script>
+</head>
+<body>
+  <!-- Background layers -->
+  <div class="bg-gradient" aria-hidden="true"></div>
+  <div class="bg-aurora" aria-hidden="true"></div>
+  <div class="bg-grid" aria-hidden="true"></div>
+  <canvas id="particles-canvas" aria-hidden="true"></canvas>
+  <canvas id="water-background" aria-hidden="true"></canvas>
+  <div class="scan-light" aria-hidden="true"></div>
+  <main class="legal-page">
+    <h1>选择语言 / Choose Language</h1>
+    <p style="margin-bottom: 24px;">
+      DeepSeek Harness (DSH) 桌面绿色整合版启动器 ·
+      <br>DeepSeek Harness (DSH) Desktop Green Portable Launcher
+    </p>
+    <div style="display: flex; gap: 14px; flex-wrap: wrap; margin-bottom: 24px;">
+      <a href="./zh/" class="btn btn-primary" style="min-width: 160px; text-align: center;"
+         onclick="try{localStorage.setItem('dshe-lang-preference','zh');}catch(e){}">中文（简体）</a>
+      <a href="./zh-Hant/" class="btn btn-primary" style="min-width: 160px; text-align: center;"
+         onclick="try{localStorage.setItem('dshe-lang-preference','zh-Hant');}catch(e){}">中文（繁體）</a>
+      <a href="./en/"  class="btn btn-primary" style="min-width: 160px; text-align: center;"
+         onclick="try{localStorage.setItem('dshe-lang-preference','en');}catch(e){}">English</a>
+    </div>
+    <p style="color: #6b7fa3; font-size: 13px;">
+      Your browser language will auto-redirect you. Manually click a language above to override.
+      <br>
+      浏览器语言会自动跳转，点击上方按钮可手动覆盖（下次进入时将记住你的选择）。
+    </p>
+  </main>
+  <footer class="footer">
+    <p>Apache License 2.0 · Copyright (c) 2026 LiuJunheng</p>
+    <p class="footer-note">Independent community project · 独立社区项目</p>
+    <div class="footer-links">
+      <span class="footer-links-label">📎 Related Links / 相关链接</span>
+      <a href="https://github.com/deepseek-ai/deepseek-harness" target="_blank" rel="nofollow noopener">Official DSH / 官方仓库</a> ·
+      <a href="https://gitee.com/liujunheng/DeepSeekHarnessGreen" target="_blank" rel="noopener">Gitee</a> ·
+      <a href="https://github.com/LiuJunheng/DeepSeekHarnessGreen" target="_blank" rel="noopener">GitHub</a>
+    </div>
+  </footer>
+  <script src="./assets/app.js?v=3.12" defer></script>
+</body>
+</html>

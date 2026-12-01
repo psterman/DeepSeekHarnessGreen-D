@@ -1,0 +1,96 @@
+{
+  "note": "DSH 预置插件清单（D版兄弟专属版）：安装环境（prepare_all）与绿色版更新后的自动同步（run_post_update_bundled_sync）都会读取本文件，逐个执行 npm 安装并按 enabled 设置启用状态。字段说明：name=包名/显示名，spec=传给 dsh plugin add 的安装标识（可带版本号或 file:/github: 前缀），enabled=true 启用 / false 停用（省略视为 true）。清单按论坛帖 https://www.4d4y.com/forum/viewthread.php?tid=3476609 顺序编排。删除本文件即关闭预置功能。 【v4 2026-11-29】新手精简：ollama/lan-visibility/archive-purge/session-import/session-rewind/usage-stats/plugin-hub/better-sidebar 默认停用，可在 设置→插件配置 重新启用。",
+  "version": 4,
+  "excluded": [
+    {
+      "name": "dsh-at-file",
+      "spec": "dsh-at-file@0.6.3",
+      "reason": "对应帖中 DSH-file-attachment（输入 @ 联想文件）。上游 API 错配，已从预置清单剔除：该插件要求 @deepseek-ai/dsh-settings 导出 settingsNamespace，而当前 dsh 稳定版 0.2.2-rc.5 所携带的 dsh-settings 并无此导出，加载时会抛 SyntaxError。待上游发布带 settingsNamespace 的稳定版后可重新加入；如需使用，可在插件市场手动搜索 DSH-file-attachment 安装并自行承担风险。"
+    },
+    {
+      "name": "brilliant-context",
+      "spec": "",
+      "reason": "对应帖中 Brilliant Context（会话管理员）。已在 npm registry、dsh-market.com、dsh-plugin.org、plugins.onetone.app 与 GitHub 全域检索，均无同名或功能对应的公开包，无法预置。如需使用请在插件市场内搜索后手动安装。"
+    }
+  ],
+  "plugins": [
+    {
+      "name": "dshmarket",
+      "spec": "dshmarket",
+      "enabled": true,
+      "remark": "DSH Market 插件市场（帖中必装前置）：在 Web 界面内浏览、搜索、一键安装社区插件"
+    },
+    {
+      "name": "dsh-free-model",
+      "spec": "dsh-free-model@3.1.0",
+      "enabled": true,
+      "remark": "白嫖之王 DSH-Our Free Model（帖标 S++）：接入多家大模型免费额度。固定 3.1.0 版本，新版已隐藏核心免费通道"
+    },
+    {
+      "name": "dsh-better-sidebar",
+      "spec": "dsh-better-sidebar",
+      "enabled": false,
+      "remark": "DSH-better-sidebar 网管（帖标五星）：右侧管理器、分栏预览、任务看板、抽屉式终端"
+    },
+    {
+      "name": "dsh-context",
+      "spec": "dsh-context",
+      "enabled": true,
+      "remark": "dsh-context 数据管理员（帖标五星）：对话、token 消耗、工具调用与模型动态的细化复盘"
+    },
+    {
+      "name": "dsh-whale-widget",
+      "spec": "dsh-whale-widget",
+      "enabled": true,
+      "remark": "DeepSeek-Balance-Whale-Widget 钱包管理：右下角小鲸鱼挂件，实时显示 API 余额"
+    },
+    {
+      "name": "dsh-vision-router",
+      "spec": "dsh-vision-router",
+      "enabled": true,
+      "remark": "Vision Router 图转文（帖标四星）：为纯文本模型补上视觉通道与图文解析"
+    },
+    {
+      "name": "dsh-free-search",
+      "spec": "dsh-free-search",
+      "enabled": true,
+      "remark": "Mod search 综合搜索（帖标四星）：聚合 40+ 免费搜索引擎，结果可直接整理成所需格式"
+    },
+    {
+      "name": "dsh-rewind",
+      "spec": "dsh-rewind",
+      "enabled": true,
+      "remark": "Rewind 后悔药：对话历史与文件修改精准回退到任意一步"
+    },
+    {
+      "name": "dsh-pocket",
+      "spec": "dsh-pocket",
+      "enabled": true,
+      "remark": "DSH-Pocket 移动客户端（帖标三星半，已知与美化类插件可能冲突）：手机扫码与电脑同步、远程访问"
+    },
+    {
+      "name": "@xmanrui/dsh-im",
+      "spec": "@xmanrui/dsh-im",
+      "enabled": true,
+      "remark": "DSH IM 小助手（帖标四星）：把微信、飞书、企微、钉钉、QQ 等 IM 接入 DSH"
+    },
+    {
+      "name": "@nanmicoder/dsh-agent-teams",
+      "spec": "@nanmicoder/dsh-agent-teams",
+      "enabled": true,
+      "remark": "DSH-team-agent（帖标 S++）：一句话组建多代理团队，任务分解后分发执行并汇总成调研报告"
+    },
+    {
+      "name": "dsh-answer-me-with-html",
+      "spec": "dsh-answer-me-with-html",
+      "enabled": true,
+      "remark": "dsh-answer-me-with-html：把回复直接产出精美 HTML，可转成 PPT，与 team agent 联用效果最佳"
+    },
+    {
+      "name": "dsh-plugin-hub",
+      "spec": "dsh-plugin-hub",
+      "enabled": false,
+      "remark": "dsh-plugin-hub 插件商店：市场添加失败时的图形化替代入口"
+    }
+  ]
+}

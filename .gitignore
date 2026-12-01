@@ -1,0 +1,43 @@
+# ---- 运行时与依赖（不入库） ----
+runtime/
+_internal_launcher/
+node_modules/
+
+# ---- 构建产物 ----
+build/
+dist/
+*.exe
+*.msi
+*.log
+
+# ---- Python ----
+__pycache__/
+*.py[cod]
+*.pyo
+.venv/
+venv/
+
+# ---- 安装包输出 ----
+installer/Output/
+*.iss.bak
+
+# ---- 本地个人配置与数据 ----
+config.local.json
+config.json.bak
+*.db
+*.db-journal
+sessions/
+workspace/
+
+# ---- 编辑器 / 系统 ----
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+desktop.ini
+desktop.ini.bak
+
+# ---- 中间临时文件 ----
+*.tmp
+*.bak
+~$*
