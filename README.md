@@ -69,7 +69,8 @@ v21 在实际分发中暴露出四类安装与启动故障，本分支针对性�
 
 本项目把 [DeepSeek Harness](https://github.com/deepseek-ai)（命令 `dsh`）封装成 Windows 上**双击即用**的绿色整合版：不用敲命令、不用单独装 Python / Node、不用手动开浏览器，整合包拿走就能用。
 
-> **下载说明**：本分支目前**未发布 Release**，安装包需按[第四章](#四从源码构建)自行构建。上游发布页可作参考：[GitHub Release](https://github.com/LiuJunheng/DeepSeekHarnessGreen/releases/latest) ｜ [Gitee Release](https://gitee.com/liujunheng/DeepSeekHarnessGreen/releases)。
+> **下载**：[**本分支 Release v1.0.61**](https://github.com/psterman/DeepSeekHarnessGreen-D/releases/latest)（安装包 `DSH-Setup-Online-1.0.61-D-v22.exe`）
+> 从源码自行构建见[第四章](#四从源码构建)。上游原项目发布页：[GitHub Release](https://github.com/LiuJunheng/DeepSeekHarnessGreen/releases/latest) ｜ [Gitee Release](https://gitee.com/liujunheng/DeepSeekHarnessGreen/releases)。
 
 ### 亮点速览
 
