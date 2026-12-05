@@ -1,6 +1,7 @@
 # DSH 网页版 · macOS 版
 
 > 当前版本 **2.2.10** ｜ 产物 `DSH-Web-Online-macOS-2.2.10-universal.dmg` ｜ 约 **1.5 MB**（universal：Apple Silicon + Intel）
+> 下载：[Release `macos-v2.2.10`](https://github.com/psterman/DeepSeekHarnessGreen-D/releases/tag/macos-v2.2.10) ｜ SHA256 `453cf4492e2c6d70ed996f94c98f4472e215ea234c200e4754b6b19e9539b58b`
 > Windows 版见仓库根目录，本目录是 macOS 分支的源码与打包脚本。
 
 ---
