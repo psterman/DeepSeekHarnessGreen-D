@@ -14,6 +14,24 @@ AIGC:
 本分支基于上游 [LiuJunheng/DeepSeekHarnessGreen](https://github.com/LiuJunheng/DeepSeekHarnessGreen) 派生。
 以下记录本分支自身引入的改动。
 
+## [macOS 2.2.10] - 2026-12-05
+
+首次把 macOS 分支纳入本仓库，源码位于 `macos/`。
+
+### 新增
+- 首次安装引导：从只读卷（DMG）启动时弹窗提示「先装进应用程序」，提供「安装到应用程序 / 稍后，先试用」两个按钮，选择安装后自动 `ditto` 到 `/Applications/DSH.app`、清隔离属性并重启；已存在旧版时先说明版本差异，确认后才替换，旧版移入废纸篓。
+- DMG 根目录新增 `0-首次安装-双击我-装到应用程序.command`，排在最靠上，一键完成「复制到 /Applications + 清 `com.apple.quarantine` + 回读校验 + 启动」。
+- 卷判定改用 `.volumeIsReadOnlyKey`，修复自定义挂载点下首次安装引导不弹窗的问题（原实现只看 `/Volumes/` 前缀）。
+
+### 修复（累计至 2.2.10）
+- 2.2.7：服务改为 launchd `LaunchAgent app.dsh.web.online.agent` 托管，安装器退出不再连带杀死服务。
+- 2.2.8：前端断线自愈，检测到「重新连接中」持续 6 秒自动刷新（20 秒冷却、最多 4 次），并在正常渲染后清除地址栏 `?token=`。
+- 2.2.9：多版本守卫，新增版本关系判定、旧进程收口 `terminateStrays()`、禁止降级、重复 App 点名。
+
+### 已知限制
+- ad-hoc 签名，未做 Apple 公证，首次打开需手动放行。
+- 在线安装，首启必须联网。
+
 ## [1.0.61] - 2026-12-01（v22）
 
 ### 修复

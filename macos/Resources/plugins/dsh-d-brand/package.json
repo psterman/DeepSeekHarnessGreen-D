@@ -1,0 +1,33 @@
+{
+  "name": "dsh-d-brand",
+  "version": "1.0.0",
+  "description": "D版兄弟专用品牌定制插件: 替换左上角 logo 为「D版兄弟专用」并换成淡紫鲸鱼徽标, 在「更多 → 设置」入口加动画引导提示",
+  "license": "MIT",
+  "type": "module",
+  "main": "lib/index.js",
+  "exports": {
+    ".": "./lib/index.js",
+    "./client": "./lib/client.js",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "lib",
+    "cordis.patch.yml"
+  ],
+  "dependencies": {},
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "inject": [],
+      "platform": "web"
+    }
+  },
+  "keywords": [
+    "dsh",
+    "plugin",
+    "brand",
+    "d版兄弟专用"
+  ]
+}

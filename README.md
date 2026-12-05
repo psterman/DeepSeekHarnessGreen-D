@@ -1,5 +1,8 @@
 # DeepSeek Harness D 版兄弟专属 · 安装包使用手册
 
+> **平台支持**：Windows（本文，根目录 `.exe` 安装包） ｜ macOS（[`macos/`](./macos/)，`DSH-Web-Online-macOS-2.2.10-universal.dmg`，universal 支持 Apple Silicon 与 Intel）
+> macOS 版的装法、源码结构与自建方式见 [macos/README.md](./macos/README.md)。
+
 > 这份文件讲的是**你下载到的那个 exe**：怎么装、装完长什么样、每个按钮干什么、安装目录里每个文件是干什么的。
 >
 > 版本 **1.0.61（v22）** ｜ 安装包 `DSH-Setup-Online-1.0.61-D版兄弟专属-v22.exe` ｜ 约 **33.4 MB** ｜ Windows 10 / 11 x64

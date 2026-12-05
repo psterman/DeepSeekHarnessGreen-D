@@ -1,0 +1,26 @@
+{
+  "name": "dsh-session-import",
+  "version": "0.3.0",
+  "description": "会话传输: 全局 hook 官方「Session 日志」按钮 → fetch+showSaveFilePicker 弹系统另存为对话框; 设置面板保留导入功能 (ZIP/JSONL → 写回持久化目录)",
+  "type": "module",
+  "main": "lib/index.js",
+  "exports": {
+    ".": "./lib/index.js",
+    "./client": "./lib/client.js",
+    "./package.json": "./package.json"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "inject": [],
+      "platform": "web"
+    }
+  },
+  "files": [
+    "lib",
+    "cordis.patch.yml"
+  ],
+  "license": "Apache-2.0"
+}
