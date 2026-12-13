@@ -9,7 +9,7 @@ enum Cfg {
     static let dshPkg      = "@deepseek-ai/dsh"
     static let port        = 3080
     static let host        = "127.0.0.1"
-    static let appVersion  = "2.2.10"
+    static let appVersion  = "2.3.0"
 
     /// 本体内部包（@deepseek-ai/*）健康下限：官方 rc.5 实测约 340 个，
     /// 低于此值说明依赖被 npm 依赖收敛清掉过，必须重装本体。

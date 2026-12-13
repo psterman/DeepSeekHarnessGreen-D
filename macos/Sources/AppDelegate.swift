@@ -12,8 +12,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     var stopBtn: NSButton!
     var openDirBtn: NSButton!
     var securityBtn: NSButton!
+    var clientBtn: NSButton!
     var hintLabel: NSTextField!
     private var busy = false
+    /// 客户端窗口（懒加载，全局复用）
+    private var client: DSHClientWindowController?
 
     // MARK: - 生命周期
 
@@ -269,13 +272,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         scroll.documentView = logView
         content.addSubview(scroll)
 
-        installBtn = makeButton("安装 / 修复环境", x: 24, w: 132, action: #selector(doInstall))
-        startBtn = makeButton("启动并打开网页", x: 164, w: 126, action: #selector(doStart))
-        stopBtn = makeButton("停止服务", x: 298, w: 84, action: #selector(doStop))
-        openDirBtn = makeButton("打开安装目录", x: 390, w: 112, action: #selector(doOpenDir))
-        securityBtn = makeButton("隐私与安全性设置", x: 510, w: 142, action: #selector(doOpenSecurity))
+        installBtn = makeButton("安装 / 修复环境", x: 24, w: 120, action: #selector(doInstall))
+        clientBtn = makeButton("启动客户端", x: 152, w: 100, action: #selector(doStartClient))
+        clientBtn.toolTip = "在 App 自己的窗口里打开 DSH（不再跳到外部浏览器）"
+        startBtn = makeButton("在浏览器打开", x: 260, w: 104, action: #selector(doStart))
+        startBtn.toolTip = "启动服务并用系统默认浏览器打开网页版"
+        stopBtn = makeButton("停止服务", x: 372, w: 76, action: #selector(doStop))
+        openDirBtn = makeButton("打开安装目录", x: 456, w: 100, action: #selector(doOpenDir))
+        securityBtn = makeButton("隐私与安全性", x: 564, w: 108, action: #selector(doOpenSecurity))
         securityBtn.toolTip = "打开 系统设置 › 隐私与安全性，用于放行被 Gatekeeper 拦截的未公证应用"
         content.addSubview(installBtn)
+        content.addSubview(clientBtn)
         content.addSubview(startBtn)
         content.addSubview(stopBtn)
         content.addSubview(openDirBtn)
@@ -301,7 +308,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func setBusy(_ b: Bool) {
         busy = b
         installBtn.isEnabled = !b
-        startBtn.isEnabled = !b
+        startBtn.isEnabled = !b && Installer.shared.isReady
+        clientBtn.isEnabled = !b && Installer.shared.isReady
         progress.isHidden = !b
         if b { progress.startAnimation(nil) } else { progress.stopAnimation(nil) }
     }
@@ -352,6 +360,51 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 }
             }
         }
+    }
+
+    /// 2.3.0：启动服务后在 App 内客户端窗口打开（网页端仍保留「在浏览器打开」按钮）
+    @objc private func doStartClient() {
+        if busy { return }
+        if let reason = Installer.shared.downgradeBlockReason() {
+            showBlockedAlert(reason)
+            return
+        }
+        if !confirmMultiVersionCleanup() {
+            appendLog("已取消启动：请先关掉旧版 DSH 再重试")
+            return
+        }
+        setBusy(true)
+        statusLabel.stringValue = "正在启动服务…"
+        DispatchQueue.global(qos: .userInitiated).async {
+            do {
+                if Installer.shared.isReady { Installer.shared.applyFrontendSelfHeal() }
+                let url = try ServiceRunner.shared.start(timeout: 240)
+                DispatchQueue.main.async {
+                    self.setBusy(false)
+                    self.statusLabel.stringValue = "服务运行中 · \(Cfg.host):\(Cfg.port)"
+                    self.appendLog("已在客户端窗口打开: \(url.absoluteString)")
+                    self.showClient(url: url)
+                }
+            } catch {
+                DispatchQueue.main.async {
+                    self.setBusy(false)
+                    self.statusLabel.stringValue = "启动失败"
+                    self.appendLog("!!! 启动失败: \(error.localizedDescription)")
+                }
+            }
+        }
+    }
+
+    private func showClient(url: URL) {
+        if client == nil {
+            let c = DSHClientWindowController()
+            c.onRequestShowInstaller = { [weak self] in
+                self?.window.makeKeyAndOrderFront(nil)
+                NSApp.activate(ignoringOtherApps: true)
+            }
+            client = c
+        }
+        client?.show(url: url)
     }
 
     @objc private func doStart() {

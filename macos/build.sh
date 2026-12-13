@@ -1,5 +1,6 @@
 #!/bin/bash
-# 构建 DSH 网页版 macOS 安装包（universal DMG）
+# 构建 DSH macOS 安装包（universal DMG）
+# 2.3.0 起同一个 App 内提供两种形态：App 内客户端窗口（WKWebView）+ 在外部浏览器打开网页版
 # 依赖：macOS + Xcode Command Line Tools（swiftc / lipo / codesign / hdiutil）
 # 用法：bash macos/build.sh
 set -e
@@ -16,15 +17,15 @@ HELPER0="$ROOT/Resources/0-首次安装-双击我-装到应用程序.command"
 APP="$ROOT/dist/DSH.app"
 STAGE="$ROOT/dist/stage"
 ARCHDIR="$ROOT/dist/arch"
-DMG="$ROOT/dist/DSH-Web-Online-macOS-2.2.10-universal.dmg"
+DMG="$ROOT/dist/DSH-macOS-2.3.0-universal.dmg"
 MINMAC="11.0"
-SRC=("$ROOT/Sources/Installer.swift" "$ROOT/Sources/AppDelegate.swift" "$ROOT/Sources/main.swift")
+SRC=("$ROOT/Sources/Installer.swift" "$ROOT/Sources/AppDelegate.swift" "$ROOT/Sources/ClientWindow.swift" "$ROOT/Sources/main.swift")
 
 echo "==> 编译 Swift 引导器（双架构 universal）"
 mkdir -p "$ARCHDIR" "$APP/Contents/MacOS" "$APP/Contents/Resources"
 for ARCH in arm64 x86_64; do
   echo "    - $ARCH"
-  swiftc -swift-version 5 -O -framework AppKit \
+  swiftc -swift-version 5 -O -framework AppKit -framework WebKit \
     -target "${ARCH}-apple-macosx${MINMAC}" \
     "${SRC[@]}" -o "$ARCHDIR/DSHInstaller-$ARCH"
 done
@@ -65,7 +66,7 @@ HB="$(basename "$HELPER")"
 cp "$HELPER" "$STAGE/$HB"; chmod +x "$STAGE/$HB"
 bash -n "$STAGE/$HB" || { echo "!! 助手脚本语法错误"; exit 1; }
 ln -s /Applications "$STAGE/Applications"
-hdiutil create -volname "DSH 网页版" -srcfolder "$STAGE" -ov -format UDZO -quiet "$DMG"
+hdiutil create -volname "DSH" -srcfolder "$STAGE" -ov -format UDZO -quiet "$DMG"
 rm -rf "$STAGE"
 du -sh "$APP" "$DMG"
 echo "==> 完成：$DMG"

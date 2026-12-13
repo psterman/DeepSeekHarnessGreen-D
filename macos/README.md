@@ -1,7 +1,7 @@
-# DSH 网页版 · macOS 版
+# DSH · macOS 版
 
-> 当前版本 **2.2.10** ｜ 产物 `DSH-Web-Online-macOS-2.2.10-universal.dmg` ｜ 约 **1.5 MB**（universal：Apple Silicon + Intel）
-> 下载：[Release `macos-v2.2.10`](https://github.com/psterman/DeepSeekHarnessGreen-D/releases/tag/macos-v2.2.10) ｜ SHA256 `453cf4492e2c6d70ed996f94c98f4472e215ea234c200e4754b6b19e9539b58b`
+> 当前版本 **2.3.0** ｜ 产物 `DSH-macOS-2.3.0-universal.dmg` ｜ 约 **1.6 MB**（universal：Apple Silicon + Intel）
+> 下载：[Release `macos-v2.3.0`](https://github.com/psterman/DeepSeekHarnessGreen-D/releases/tag/macos-v2.3.0) ｜ SHA256 `58abe6ca8cc98d87275a5edaf55f78f6e469362a552c299e012a14a716bcdb16`
 > Windows 版见仓库根目录，本目录是 macOS 分支的源码与打包脚本。
 
 ---
@@ -10,7 +10,16 @@
 
 一句话：把官方 DSH 打包成 macOS 上双击就能装的 App，不用自己装 Node.js 和 Python。
 
-引导器（Swift，`DSHInstaller`）负责装环境、装 13 个插件、2 个技能、拉起本地服务，并用 launchd `LaunchAgent app.dsh.web.online.agent` 托管后台服务。浏览器打开的地址是 `http://127.0.0.1:3080/`。
+引导器（Swift，`DSHInstaller`）负责装环境、装 13 个插件、2 个技能、拉起本地服务，并用 launchd `LaunchAgent app.dsh.web.online.agent` 托管后台服务。服务地址是 `http://127.0.0.1:3080/`。
+
+2.3.0 起 App 内有两种打开方式，且**同时保留**：
+
+| 按钮 | 打开位置 | 说明 |
+|---|---|---|
+| **启动客户端** | App 自己的窗口（`WKWebView`） | 不依赖 Safari / Chrome，窗口内有前进/后退/刷新/复制地址/用浏览器打开/切回安装器 |
+| **在浏览器打开** | 系统默认浏览器 | 2.2.x 的老路子，仍完整可用 |
+
+两条路连的是同一个本地服务和同一份数据；客户端窗口只允许在本机回环地址内导航，外链会自动交给系统默认浏览器。
 
 和 Windows 版一样是在线包，第一次启动必须联网下载 Node.js 与 DSH 本体。
 
@@ -41,7 +50,8 @@ DMG 根目录附带 5 份说明，遇到问题按症状对号入座：
 macos/
 ├── Sources/                # Swift 引导器源码
 │   ├── main.swift          # 入口
-│   ├── AppDelegate.swift   # 首装引导、窗口、版本守卫、弹窗
+│   ├── AppDelegate.swift   # 首装引导、窗口、版本守卫、弹窗、两个启动入口
+│   ├── ClientWindow.swift  # 2.3.0 新增：WKWebView 客户端窗口
 │   └── Installer.swift     # 环境安装、服务托管、插件部署
 ├── Resources/
 │   ├── Info.plist          # Bundle 信息（版本号在这里改）
@@ -65,14 +75,14 @@ macos/
 bash macos/build.sh
 ```
 
-脚本做的事：`swiftc` 分别编译 arm64 / x86_64 → `lipo` 合成 universal → 组装 `DSH.app` → ad-hoc 签名 → 组装 staging → `hdiutil` 出 UDZO 格式 DMG。
-产物：`macos/dist/DSH-Web-Online-macOS-2.2.10-universal.dmg`。
+脚本做的事：`swiftc`（链接 AppKit + WebKit）分别编译 arm64 / x86_64 → `lipo` 合成 universal → 组装 `DSH.app` → ad-hoc 签名 → 组装 staging → `hdiutil` 出 UDZO 格式 DMG。
+产物：`macos/dist/DSH-macOS-2.3.0-universal.dmg`。
 
-改版本号：`Resources/Info.plist` 与 `build.sh` 里的 `DMG` 变量。
+改版本号：`Resources/Info.plist`、`Sources/Installer.swift` 的 `Cfg.appVersion` 与 `build.sh` 里的 `DMG` 变量。
 
 ---
 
-## 五、2.2.6 → 2.2.10 修了什么
+## 五、版本历史（2.2.7 → 2.3.0）
 
 | 版本 | 关键修复 |
 |---|---|
@@ -80,6 +90,7 @@ bash macos/build.sh
 | 2.2.8 | 前端断线自愈补丁：检测到「重新连接中」持续 6 秒自动 reload（20 秒冷却、最多 4 次）；正常渲染后清掉地址栏 `?token=` |
 | 2.2.9 | 多版本守卫：版本关系判定（upgrade / downgrade / same）、旧进程收口 `terminateStrays()`、禁止反向降级、重复 App 点名 |
 | 2.2.10 | 首次安装引导：从只读卷（DMG）运行时弹窗「先装进应用程序」；新增 0 号一键安装脚本；`runningFromInstallerVolume()` 用卷只读属性判定，不再只看 `/Volumes/` 前缀 |
+| 2.3.0 | 新增 App 内客户端窗口（`ClientWindow.swift`，WKWebView）：文件上传/下载、外链交系统浏览器、登录态持久化；安装器窗口新增「启动客户端」，「在浏览器打开」保留；`build.sh` 链接 WebKit |
 
 ---
 
@@ -88,6 +99,7 @@ bash macos/build.sh
 - **未做 Apple 公证**：ad-hoc 签名，`spctl` 判定 rejected。首次打开必须手动放行，这是本地签名无法绕过的；根治需要 Developer ID + `notarytool` + `stapler`。
 - **在线安装**：首启必须联网，否则装不了 Node.js 与 DSH 本体。
 - **端口固定 3080**：被别的进程占用时会提示端口冲突，按 `6-装了旧版怎么办` 处理。
+- **客户端窗口只认本机地址**：`127.0.0.1` / `localhost` 之外一律交系统浏览器，避免客户端被外站顶掉。
 
 ---
 

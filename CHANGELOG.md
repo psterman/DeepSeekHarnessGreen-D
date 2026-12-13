@@ -14,6 +14,36 @@ AIGC:
 本分支基于上游 [LiuJunheng/DeepSeekHarnessGreen](https://github.com/LiuJunheng/DeepSeekHarnessGreen) 派生。
 以下记录本分支自身引入的改动。
 
+## [macOS 2.3.0] - 2026-12-13
+
+在 2.2.10 的基础上新增 App 内客户端窗口，同时**保留网页版入口**，两条路并存。
+
+### 新增
+- `macos/Sources/ClientWindow.swift`：基于 `WKWebView` 的客户端窗口 `DSHClientWindowController`
+  - 只允许本机回环地址在窗口内导航，外链一律交给系统默认浏览器
+  - 实现 `WKUIDelegate` 文件选择回调，插件里的 `<input type="file">` 可用
+  - 非网页响应走下载，存到「下载」目录并自动去重
+  - `WKWebsiteDataStore.default()` 持久化，登录态重启后保留
+  - 顶部工具栏：后退 / 前进 / 刷新 / 复制地址 / 用浏览器打开 / 切回安装器
+
+### 变更
+- 安装器窗口按钮重排为 6 个：`安装 / 修复环境`、`启动客户端`、`在浏览器打开`、`停止服务`、`打开安装目录`、`隐私与安全性`
+- 原「启动并打开网页」改名为「在浏览器打开」，行为不变
+- `macos/build.sh` 链接 `WebKit`、编译列表加入 `ClientWindow.swift`，产物改名 `DSH-macOS-2.3.0-universal.dmg`，卷名 `DSH`
+- 版本号 2.2.10 → 2.3.0（`Cfg.appVersion`、`Info.plist` 两处）
+- 文档 `2-被拦住怎么办`、`3-装了什么` 按双入口口径重写，保留 0 号一键安装脚本等 2.2.10 内容
+
+### 保留（未回退 2.2.7～2.2.10 的修复）
+- launchd `LaunchAgent app.dsh.web.online.agent` 托管服务，关窗不停服务
+- 前端断线自愈（「重新连接中」6 秒自动 reload）
+- 多版本守卫：`terminateStrays()`、禁止反向降级、重复 App 点名
+- 首装引导：只读卷运行时提示「先装进应用程序」
+
+### 验证
+- `swiftc` 双架构编译通过，`lipo` 产物 `x86_64 arm64`
+- 产物 `DSH-macOS-2.3.0-universal.dmg`，1,650,240 bytes，SHA256 `58abe6ca8cc98d87275a5edaf55f78f6e469362a552c299e012a14a716bcdb16`
+- `hdiutil verify` VALID；`codesign` ad-hoc；`spctl` rejected（与 2.2.x 一致，未公证）
+
 ## [macOS 2.2.10] - 2026-12-05
 
 首次把 macOS 分支纳入本仓库，源码位于 `macos/`。
