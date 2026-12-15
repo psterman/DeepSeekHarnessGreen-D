@@ -1,6 +1,6 @@
 # DeepSeek Harness D 版兄弟专属 · 安装包使用手册
 
-> **平台支持**：Windows（本文，根目录 `.exe` 安装包） ｜ macOS（[`macos/`](./macos/)，下载见 [Release `macos-v2.3.0`](https://github.com/psterman/DeepSeekHarnessGreen-D/releases/tag/macos-v2.3.0)，universal 支持 Apple Silicon 与 Intel）
+> **平台支持**：Windows（本文，根目录 `.exe` 安装包，下载见 [Release `win-v25`](https://github.com/psterman/DeepSeekHarnessGreen-D/releases/tag/win-v25)） ｜ macOS（[`macos/`](./macos/)，下载见 [Release `macos-v2.3.0`](https://github.com/psterman/DeepSeekHarnessGreen-D/releases/tag/macos-v2.3.0)，universal 支持 Apple Silicon 与 Intel）
 > macOS 2.3.0 起同一个 App 内提供两种打开方式：App 内客户端窗口 + 在浏览器打开网页版，两条路并存。
 > macOS 版的装法、源码结构与自建方式见 [macos/README.md](./macos/README.md)。
 
