@@ -2919,10 +2919,16 @@ class Launcher:
             and any(marker in output_text for marker in (
                 "ETARGET", "E404", "ENOTFOUND", "No matching version")))
         if need_fallback:
-            self.log("[提示] 主源 %s 未找到目标版本 (疑似镜像未同步, 改用官方源重试一次)" % primary_registry)
-            command = build_install_command(NPM_REGISTRY["official"])
-            return_code, output_text = self._stream_subprocess(
-                command, cwd=DSH_DIR, env=env, log_prefix="npm: ", heartbeat_interval=60)
+            if self._v24_registry_reachable(NPM_REGISTRY["official"]):
+                self.log("[提示] 主源 %s 未找到目标版本 (疑似镜像未同步, 改用官方源重试一次)" % primary_registry)
+                command = build_install_command(NPM_REGISTRY["official"])
+                return_code, output_text = self._stream_subprocess(
+                    command, cwd=DSH_DIR, env=env, log_prefix="npm: ", heartbeat_interval=60)
+            else:
+                # v24(7): 官方源不可达时不再盲重试 —— 否则会挂满 600 秒才失败, 日志无输出
+                self.log("[提示] 主源 %s 未找到目标版本, 但官方源 %s 当前连不上, "
+                         "跳过官方源重试 (避免长时间无响应)。请稍后重试或换用其他网络。"
+                         % (primary_registry, NPM_REGISTRY["official"]))
 
         if return_code != 0 or not self.dsh_installed():
             raise RuntimeError("dsh 安装失败, 请检查网络后重试 (详见上方 npm 输出)")
@@ -3556,6 +3562,126 @@ class Launcher:
                 changed = True
         return changed
 
+    # ---------- profile writer lock 孤儿锁自愈 (2026-12-15) ----------
+    # 背景: dsh-atomic-write 的 writer lock 靠锁文件里写入的 PID 判断持有者是否已退出。
+    # 若锁文件是 0 字节 (进程在写入自己的 PID 之前就被杀掉/断电), 就不存在任何"可判定
+    # 已退出"的 PID, 也无法合法接管 → 该文件永久卡住之后所有对 profile 的写入:
+    # 保存设置 (POST /api/settings/mutate) 直接 writer lock 超时, pnpm 安装依赖失败,
+    # 重启服务和重装插件都不会自愈。实测故障: profiles\web\package.json.lock 为 0 字节,
+    # 导致「预览版说明」弹窗点「继续」一直报保存失败。
+    # 处理: 启动服务 / 准备环境 / 升级冒烟验证 (含重试) 前统一清理, 幂等。
+
+    def _lock_pid_alive(self, pid):
+        """判断 PID 是否仍在运行。不用 os.kill —— 在 Windows 上 os.kill 对任意 PID
+        会走 TerminateProcess, 可能误杀别人的进程。"""
+        if not isinstance(pid, int) or pid <= 0:
+            return False
+        if pid == os.getpid():
+            return True
+        if sys.platform == "win32":
+            import ctypes
+            kernel32 = ctypes.windll.kernel32
+            process_query_limited_information = 0x1000
+            still_active = 259
+            handle = kernel32.OpenProcess(
+                process_query_limited_information, False, pid)
+            if not handle:
+                return False          # 打不开 = PID 不存在 (ERROR_INVALID_PARAMETER)
+            try:
+                exit_code = ctypes.c_ulong()
+                if not kernel32.GetExitCodeProcess(handle, ctypes.byref(exit_code)):
+                    return False
+                return exit_code.value == still_active
+            finally:
+                kernel32.CloseHandle(handle)
+        try:
+            os.kill(pid, 0)
+            return True
+        except OSError:
+            return False
+
+    def _orphan_lock_reason(self, lock_path):
+        """判定某把 writer lock 是否为孤儿锁; 是则返回原因描述, 健康则返回 None。
+        判为孤儿的条件 (满足任一):
+          1) 0 字节空锁 (且创建已超过 60 秒, 避开另一进程刚建文件还没写 PID 的瞬间);
+          2) 内容里找不到合法 PID (无法靠 PID 判定持有者, 永远解锁不了);
+          3) 锁里记录的 PID 已不存在 (持有者进程已退出, 没人会再来释放)。
+        除以上三种外一律不动, 避免误删真正的活锁。"""
+        try:
+            stat_result = os.stat(lock_path)
+        except OSError:
+            return None
+        try:
+            with open(lock_path, "rb") as file_handle:
+                raw = file_handle.read(4096)
+        except OSError:
+            return None
+        text = raw.decode("utf-8", "ignore").strip()
+        if not text:
+            if time.time() - stat_result.st_mtime < 60:
+                return None
+            return "0 字节空锁"
+        match = re.search(r"-?\d+", text)
+        if not match:
+            return "锁内容无合法 PID (%r)" % text[:40]
+        try:
+            pid = int(match.group(0))
+        except ValueError:
+            return "锁内容无合法 PID (%r)" % text[:40]
+        if pid <= 0:
+            return "锁内容无合法 PID (%r)" % text[:40]
+        if self._lock_pid_alive(pid):
+            return None
+        return "持有者 PID %d 已退出" % pid
+
+    def heal_profile_writer_locks(self, reason="启动前"):
+        """清理 DSH_HOME 及各 profile 目录下残留的孤儿 writer lock (*.lock)。
+        幂等: 锁健康时什么都不做。返回被清理的锁文件路径列表。单个失败只记日志,
+        绝不抛出 —— 清理失败不应该阻断启动。"""
+        removed = []
+        try:
+            home_dir = DSH_HOME_DIR
+        except Exception:
+            return removed
+        base = os.path.join(home_dir, "profiles")
+        candidate_dirs = [home_dir, base]
+        if os.path.isdir(base):
+            try:
+                for name in sorted(os.listdir(base)):
+                    each_dir = os.path.join(base, name)
+                    if os.path.isdir(each_dir):
+                        candidate_dirs.append(each_dir)
+            except OSError:
+                pass
+        for directory in candidate_dirs:
+            if not os.path.isdir(directory):
+                continue
+            try:
+                names = sorted(os.listdir(directory))
+            except OSError:
+                continue
+            for name in names:
+                if not name.endswith(".lock"):
+                    continue
+                lock_path = os.path.join(directory, name)
+                if not os.path.isfile(lock_path):
+                    continue
+                try:
+                    orphan_reason = self._orphan_lock_reason(lock_path)
+                except Exception:
+                    orphan_reason = None
+                if not orphan_reason:
+                    continue
+                try:
+                    os.remove(lock_path)
+                except OSError as error:
+                    self.log("[锁自愈] 清理失败 (%s): %s" % (orphan_reason, error))
+                    continue
+                removed.append(lock_path)
+                self.log("[锁自愈] %s 清理孤儿 writer lock: %s (%s)"
+                         % (reason, lock_path, orphan_reason))
+        return removed
+
     def _clean_profile_manifest(self, profile=DEFAULT_PROFILE):
         """清洗 profile package.json 里被污染的依赖 (防线):
         自愈逻辑的副作用: runtime 内部的 @deepseek-ai/* 包被错误地写入 profile 的
@@ -3883,7 +4009,9 @@ class Launcher:
         def run_once(args, registry=None):
             """执行一次 pnpm install, 返回 (退出码, 输出文本)"""
             command = [self.find_pnpm_exe()] + list(args)
-            command.append("--registry=%s" % (registry or NPM_REGISTRY[mirror]))
+            # v24(7): 官方源不通时不再让 pnpm 干等 600 秒, 5 秒 HTTP 探测后直接落国内镜像
+            command.append("--registry=%s"
+                           % self._v24_resolve_registry(registry or NPM_REGISTRY[mirror]))
             try:
                 return self._stream_subprocess(
                     command, cwd=profile_dir, env=self.build_env(),
@@ -3951,6 +4079,8 @@ class Launcher:
         for round_index in range(1, max_rounds + 1):
             self.log("[自愈] 冒烟启动验证 (第 %d/%d 轮) ..." % (round_index, max_rounds))
             process = None
+            # 每轮重试前再清一次: 上一轮失败可能留下孤儿锁, 不清会持续卡死重试
+            self.heal_profile_writer_locks("冒烟重试前")
             try:
                 with open(probe_log, "w", encoding="utf-8") as log_handle:
                     creation_flags = 0
@@ -5230,6 +5360,13 @@ class Launcher:
         tmp_dir = self.config.get("tmp_dir") or TMP_DIR
         env["TEMP"] = tmp_dir
         env["TMP"] = tmp_dir
+        # v24(6): opencli 安装器 (@dsh-workbench/adapter-runtime) 的 toolchainNpmrcOf()
+        # 默认把 @jackwener:registry 写成 registry.npmjs.org; 官方源在 Clash fake-ip
+        # 且未开代理的网络下不可达, `pnpm add opencli` 会一直挂到超时, 表现为
+        # 「安装 opencli 卡死」。该插件支持用 DSH_WB_OPENCLI_REGISTRY 覆盖源, 这里在
+        # 进程环境层统一指到国内镜像。用户/系统显式设置过则一律尊重, 不覆盖。
+        if not str(env.get("DSH_WB_OPENCLI_REGISTRY", "")).strip():
+            env["DSH_WB_OPENCLI_REGISTRY"] = NPM_REGISTRY["cn"]
         return env
 
     def _apply_language_preference(self):
@@ -5405,8 +5542,9 @@ class Launcher:
                    "--no-audit", "--no-fund"]
         mirror, is_auto = self.resolve_mirror()
         if not is_auto:
-            command.append("--registry=%s" % NPM_REGISTRY[mirror])
-            self.log("使用镜像源: %s" % NPM_REGISTRY[mirror])
+            resolved_registry = self._v24_resolve_registry(NPM_REGISTRY[mirror])
+            command.append("--registry=%s" % resolved_registry)
+            self.log("使用镜像源: %s" % resolved_registry)
         return_code, _output = self._stream_subprocess(
             command, cwd=DSH_DIR, env=self.build_env(),
             timeout=300, log_prefix="npm: ")
@@ -6079,7 +6217,8 @@ class Launcher:
         arguments = ["add", package_spec]
         mirror, is_auto = self.resolve_mirror()
         if not is_auto:
-            arguments.append("--registry=%s" % NPM_REGISTRY[mirror])
+            arguments.append("--registry=%s"
+                             % self._v24_resolve_registry(NPM_REGISTRY[mirror]))
         self.log("开始安装插件: %s (profile: %s) ..." % (package_spec, profile))
         before = self.list_installed_plugins(profile)
         exit_code, _output = self.run_plugin_command(profile, arguments)
@@ -7071,11 +7210,623 @@ class Launcher:
         except Exception as error:
             self.log("预置默认工作区失败(不影响启动): %s" % error)
 
+    # ==================================================================
+    # v24 运行时自愈补丁 (2026-12-14 固化)
+    # 把本轮人工验证过的修复固化进安装包, 每次启动前幂等执行:
+    #   1) pnpm 供应链校验白名单 (minimumReleaseAgeExclude) 兜底写入
+    #   2) profile 级 registry 固化为国内镜像 (只动 profile/.npmrc, 不碰用户级)
+    #   3) dshmarket 网关异常回落 (避免常见 403 "不受信任的地址")
+    #   4) dsh-rewind conversationEvents 未注入异常兜底
+    #   5) hyperframes-studio 注册壳检测 (不兼容时明确提示, 不静默等待)
+    #   6) opencli toolchain registry 固化为国内镜像 (见 build_env 的
+    #      DSH_WB_OPENCLI_REGISTRY 注入: 该插件的安装器默认写 registry.npmjs.org)
+    #   7) 官方源可达性 HTTP 探测(5 秒): 不可达则自动用国内镜像, 不再等 pnpm 600 秒超时
+    #   8) 用户级 ~/.npmrc 只读检测 (指向官方源且不可达时提示, 绝不自作主张改用户配置)
+    # 全部幂等: 已打过补丁的文件直接跳过; 首次改写前统一备份为 *.v24bak
+    # ==================================================================
+    V24_RELEASE_AGE_EXCLUDES = (
+        "@dsh-workbench/*",
+        "@stardustlc/dsh-updates@0.2.12",
+        "dsh-hyperframes@0.14.11",
+        "@hyperframes/core@0.10.41",
+        "@hyperframes/lint@0.10.41",
+        "@hyperframes/parsers@0.10.41",
+        "@hyperframes/player@0.10.41",
+        "@hyperframes/sdk@0.10.41",
+        "@hyperframes/share@0.10.41",
+        "@hyperframes/studio-server@0.10.41",
+        "@hyperframes/studio@0.10.41",
+        "@hyperframes/shader-transitions@0.10.41",
+    )
+    V24_REGISTRY_LINE = "registry=https://registry.npmmirror.com/"
+    V24_DSHMARKET_MARKER = "gate threw on"
+    V24_REFUSE_UNADMITTED = r'''export function refuseUnadmitted(request, response) {
+    const gate = requestGateSource();
+    if (gate === undefined)
+        return false;
+    let status;
+    try {
+        status = gate(request);
+    }
+    catch (error) {
+        // v24: 宿主 gate 抛异常不等于请求不可信. 先记录原因, 再回落到插件自带的
+        // 同源防护; 回环部署继续可用, 而不是把宿主 bug 吞成一片 403.
+        const reason = error instanceof Error ? `${error.name}: ${error.message}` : String(error);
+        console.warn(`[dsh-market] gate threw on ${request.method ?? '?'} ${request.url ?? '?'}: ${reason} | host=${request.headers?.host} origin=${request.headers?.origin} site=${request.headers?.['sec-fetch-site']}`);
+        if (sameOrigin(request))
+            return false;
+        status = 403;
+    }
+    if (status === undefined)
+        return false;
+    if (status !== 401 && status !== 503)
+        console.warn(`[dsh-market] gate refused status=${status} on ${request.method ?? '?'} ${request.url ?? '?'} | host=${request.headers?.host} origin=${request.headers?.origin} site=${request.headers?.['sec-fetch-site']}`);
+    sendJson(response, status, {
+        error: status === 401
+            ? '需要先登录 DSH：请重新打开 dsh web 启动时打印的那个网址。 / DSH login required: reopen the URL dsh web printed at startup.'
+            : status === 503
+                ? 'DSH 的登录检查尚未就绪或暂时出错，请稍后重试。 / DSH\'s login check is not ready or failed for now. Try again in a moment.'
+                : '这个请求来自不受信任的地址，已拒绝。 / This request came from an untrusted origin and was refused.',
+    });
+    return true;
+}'''
+
+    def _v24_profile_dir(self, profile=DEFAULT_PROFILE):
+        return os.path.join(DSH_HOME_DIR, "profiles", profile)
+
+    def _v24_state_path(self):
+        return os.path.join(RUNTIME_DIR, ".v24_hotfix_state.json")
+
+    def _v24_state_load(self):
+        try:
+            with open(self._v24_state_path(), "r", encoding="utf-8") as handle:
+                state = json.load(handle)
+            return state if isinstance(state, dict) else {}
+        except Exception:
+            return {}
+
+    def _v24_state_save(self, state):
+        try:
+            path = self._v24_state_path()
+            parent = os.path.dirname(path)
+            if parent and not os.path.isdir(parent):
+                os.makedirs(parent, exist_ok=True)
+            with open(path, "w", encoding="utf-8") as handle:
+                json.dump(state, handle, ensure_ascii=False, indent=2)
+        except Exception:
+            pass
+
+    @staticmethod
+    def _v24_read_text(path):
+        try:
+            with open(path, "r", encoding="utf-8", errors="surrogateescape") as handle:
+                return handle.read()
+        except Exception:
+            return None
+
+    @staticmethod
+    def _v24_write_text(path, text):
+        try:
+            temp_path = path + ".v24tmp"
+            with open(temp_path, "w", encoding="utf-8", errors="surrogateescape", newline="") as handle:
+                handle.write(text)
+            os.replace(temp_path, path)
+            return True
+        except Exception:
+            return False
+
+    def _v24_backup(self, path):
+        backup = path + ".v24bak"
+        if os.path.exists(backup) or not os.path.exists(path):
+            return
+        try:
+            shutil.copy2(path, backup)
+        except Exception:
+            pass
+
+    @staticmethod
+    def _v24_find_block_end(text, brace_index):
+        """从 { 起做括号配对 (跳过字符串/注释), 返回配对 } 下标; 失败返回 -1。"""
+        depth = 0
+        index = brace_index
+        length = len(text)
+        quote = ""
+        while index < length:
+            char = text[index]
+            if quote:
+                if char == "\\":
+                    index += 2
+                    continue
+                if char == quote:
+                    quote = ""
+                index += 1
+                continue
+            pair = text[index:index + 2]
+            if pair == "//":
+                newline = text.find("\n", index)
+                if newline < 0:
+                    return -1
+                index = newline + 1
+                continue
+            if pair == "/*":
+                close = text.find("*/", index + 2)
+                if close < 0:
+                    return -1
+                index = close + 2
+                continue
+            if char in "\"'`":
+                quote = char
+                index += 1
+                continue
+            if char == "{":
+                depth += 1
+            elif char == "}":
+                depth -= 1
+                if depth == 0:
+                    return index
+            index += 1
+        return -1
+
+    def _v24_ensure_release_age_excludes(self, profile=DEFAULT_PROFILE):
+        """pnpm 11 供应链校验白名单兜底: 缺失条目补进 profile 的 pnpm-workspace.yaml。"""
+        yaml_path = self._pnpm_workspace_yaml(profile)
+        if not yaml_path or not os.path.exists(yaml_path):
+            return "skip"
+        text = self._v24_read_text(yaml_path)
+        if text is None:
+            return "skip"
+        key = "minimumReleaseAgeExclude:"
+        lines = text.splitlines()
+        start = None
+        for index, line in enumerate(lines):
+            if line.strip() == key and not line[:1] in (" ", "\t"):
+                start = index
+                break
+        existing = set()
+        block_end = None
+        if start is not None:
+            block_end = start + 1
+            while block_end < len(lines) and lines[block_end].strip() and lines[block_end][:1] in (" ", "\t"):
+                entry = lines[block_end].strip()
+                if entry.startswith("- "):
+                    entry = entry[2:].strip()
+                existing.add(entry.strip("'\""))
+                block_end += 1
+        missing = [item for item in self.V24_RELEASE_AGE_EXCLUDES if item not in existing]
+        if not missing:
+            return "ok"
+        rendered = ["  - '%s'" % item for item in missing]
+        if start is None:
+            if text and not text.endswith("\n"):
+                text += "\n"
+            text += key + "\n" + "\n".join(rendered) + "\n"
+        else:
+            lines[block_end:block_end] = rendered
+            text = "\n".join(lines) + ("\n" if text.endswith("\n") else "")
+        self._v24_backup(yaml_path)
+        return "patched:%d" % len(missing) if self._v24_write_text(yaml_path, text) else "fail"
+
+    def _v24_ensure_profile_registry(self, profile=DEFAULT_PROFILE):
+        """profile 级 registry 固化为国内镜像; 用户级 .npmrc 一律不动。"""
+        profile_dir = self._v24_profile_dir(profile)
+        if not os.path.isdir(profile_dir):
+            return "skip"
+        npmrc_path = os.path.join(profile_dir, ".npmrc")
+        text = self._v24_read_text(npmrc_path) or ""
+        lines = text.splitlines()
+        changed = False
+        for index, line in enumerate(lines):
+            if re.match(r"^\s*registry\s*=", line):
+                if line.strip() != self.V24_REGISTRY_LINE:
+                    lines[index] = self.V24_REGISTRY_LINE
+                    changed = True
+                break
+        else:
+            lines.append(self.V24_REGISTRY_LINE)
+            changed = True
+        if not changed:
+            return "ok"
+        self._v24_backup(npmrc_path)
+        return "patched" if self._v24_write_text(npmrc_path, "\n".join(lines) + "\n") else "fail"
+
+    # ---- v24(6): opencli toolchain registry ----
+    # opencli 由插件 @dsh-workbench/adapter-runtime 以独立 pnpm toolchain 安装:
+    #   目录 runtime/dsh-home/workbench/opencli/toolchain
+    #   每次安装会重建该目录 (旧目录改名 .prev-<ts>), 并按 DEFAULT_NPM_REGISTRY
+    #   (registry.npmjs.org) 写入 .npmrc 的 `@jackwener:registry` 行。
+    # 官方源在本机网络 (Clash fake-ip 198.18.x, 未开代理) 下不可达, pnpm add 会挂到
+    # 超时才报错, 用户看到的就是「安装 opencli 卡死」。两道保险:
+    #   1) build_env() 注入 DSH_WB_OPENCLI_REGISTRY -> 新建目录直接写国内镜像;
+    #   2) 本函数启动前幂等纠正已存在的 .npmrc -> 兜住旧版本写坏的现场。
+    def _v24_opencli_toolchain_dir(self):
+        return os.path.join(DSH_HOME_DIR, "workbench", "opencli", "toolchain")
+
+    def _v24_ensure_toolchain_registry(self, profile=DEFAULT_PROFILE):
+        """把 opencli toolchain 的 .npmrc 里指向官方源的 registry 行改成国内镜像。"""
+        toolchain_dir = self._v24_opencli_toolchain_dir()
+        if not os.path.isdir(toolchain_dir):
+            return "skip"
+        npmrc_path = os.path.join(toolchain_dir, ".npmrc")
+        if not os.path.exists(npmrc_path):
+            return "skip"
+        text = self._v24_read_text(npmrc_path)
+        if text is None:
+            return "skip"
+        wanted = NPM_REGISTRY["cn"] + "/"
+        lines = text.splitlines()
+        changed = False
+        for index, line in enumerate(lines):
+            stripped = line.strip()
+            if not stripped or stripped.startswith("#") or stripped.startswith(";"):
+                continue
+            # scope 级: @jackwener:registry=https://registry.npmjs.org/
+            scoped = re.match(r"^(@[^:\s]+):registry\s*=\s*(\S+)$", stripped)
+            if scoped:
+                if "registry.npmjs.org" in scoped.group(2):
+                    lines[index] = "%s:registry=%s" % (scoped.group(1), wanted)
+                    changed = True
+                continue
+            # 全局级: registry=https://registry.npmjs.org/
+            global_line = re.match(r"^registry\s*=\s*(\S+)$", stripped)
+            if global_line and "registry.npmjs.org" in global_line.group(1):
+                lines[index] = "registry=%s" % wanted
+                changed = True
+        if not changed:
+            return "ok"
+        self._v24_backup(npmrc_path)
+        return "patched" if self._v24_write_text(npmrc_path, "\n".join(lines) + "\n") else "fail"
+
+    # ---- v24(7): 官方源可达性快速探测 ----
+    # 历史逻辑: 镜像未同步时"自动切官方源重试一次"。在官方源根本不通的网络下, 这次
+    # 重试会把 pnpm 挂到 timeout=600 才失败, 用户视角就是「卡死且没有日志」。
+    # 因此: 先用一次 5 秒 HTTP 探测替代盲重试, 不可达就直接走国内镜像。
+    _v24_probe_cache = {}
+
+    @staticmethod
+    def _v24_registry_host(registry):
+        text = str(registry or "").strip()
+        for prefix in ("https://", "http://"):
+            if text.lower().startswith(prefix):
+                text = text[len(prefix):]
+                break
+        return text.split("/")[0].strip()
+
+    def _v24_registry_reachable(self, registry, timeout=5.0):
+        """HTTP 层探测 registry 是否真的可用, 不可用则 5 秒内给出结论。
+
+        关键: 不能用 TCP 连接来判断 —— Clash fake-ip 会把域名解析到 198.18.x 并
+        接受 TCP 握手, 看起来"连得上", 但 TLS/HTTP 阶段立刻失败 (实测 npmjs:
+        TCP 0.06s 成功, HTTPS 报 SSL UNEXPECTED_EOF)。必须发一次真实请求
+        (npm 的 /-/ping) 才能区分通不通。
+        """
+        host = self._v24_registry_host(registry)
+        if not host:
+            return False
+        cache_key = host.lower()
+        if cache_key in self._v24_probe_cache:
+            return self._v24_probe_cache[cache_key]
+        reachable = False
+        try:
+            import urllib.request
+            request = urllib.request.Request(
+                str(registry).rstrip("/") + "/-/ping",
+                headers={"User-Agent": "DSH-Launcher/1.0"})
+            response = None
+            try:
+                response = urllib.request.urlopen(request, timeout=timeout)
+                response.read(64)
+                reachable = True
+            finally:
+                if response is not None:
+                    try:
+                        response.close()
+                    except Exception:
+                        pass
+        except Exception as error:
+            # 能拿到 HTTP 状态码 (哪怕 4xx/5xx) 也说明链路是通的, 只有连不上才算不可达
+            try:
+                import urllib.error
+                reachable = isinstance(error, urllib.error.HTTPError)
+            except Exception:
+                reachable = False
+        self._v24_probe_cache[cache_key] = reachable
+        if not reachable:
+            self.log("[提示] %s 不可用 (5 秒内无有效 HTTPS 响应, 常见于 Clash fake-ip "
+                     "且未开代理), 本次自动改用国内镜像 %s" % (host, NPM_REGISTRY["cn"]))
+        return reachable
+
+    def _v24_resolve_registry(self, registry):
+        """官方源不可达时回落到国内镜像, 避免 pnpm/npm 干等 300~600 秒超时。"""
+        if registry != NPM_REGISTRY["official"]:
+            return registry
+        if self._v24_registry_reachable(NPM_REGISTRY["official"]):
+            return registry
+        return NPM_REGISTRY["cn"]
+
+    # ---- v24(8): 用户级 .npmrc 只读检测 ----
+    def _v24_check_user_npmrc(self, state=None):
+        """用户级 ~/.npmrc 指向官方源且不可达时给出提示; 只读, 绝不修改用户配置。"""
+        state = state if state is not None else {}
+        warned_key = "user_npmrc_official_warned"
+        home_dir = os.path.expanduser("~")
+        npmrc_path = os.path.join(home_dir, ".npmrc") if home_dir else ""
+        if not npmrc_path or not os.path.isfile(npmrc_path):
+            return "skip"
+        text = self._v24_read_text(npmrc_path)
+        if text is None:
+            return "skip"
+        points_official = False
+        for line in text.splitlines():
+            stripped = line.strip()
+            if not stripped or stripped.startswith("#") or stripped.startswith(";"):
+                continue
+            if re.match(r"^(?:@[^:\s]+:)?registry\s*=\s*https?://registry\.npmjs\.org/?$", stripped):
+                points_official = True
+                break
+        if not points_official:
+            return "ok"
+        if state.get(warned_key):
+            return "warn"
+        if self._v24_registry_reachable(NPM_REGISTRY["official"]):
+            return "ok"
+        self.log("提示: 用户级 .npmrc (%s) 的 registry 指向官方源 https://registry.npmjs.org, "
+                 "但当前网络连不上。启动器已把 DSH 自身与 opencli 的安装都切到国内镜像 "
+                 "(%s), 不会因此卡住; 若你在命令行里用 pnpm/npm 时卡住, 可自行把该文件里的 "
+                 "registry 改成国内镜像 (启动器不会改动用户级配置)。"
+                 % (npmrc_path, NPM_REGISTRY["cn"]))
+        state[warned_key] = True
+        return "warn"
+
+    def _v24_patch_dshmarket(self, profile=DEFAULT_PROFILE):
+        """dshmarket 网关: gate 抛异常时回落到插件自带同源判断, 不再一律 403。"""
+        path = os.path.join(self._v24_profile_dir(profile), "node_modules", "dshmarket", "lib", "http.js")
+        if not os.path.exists(path):
+            return "skip"
+        text = self._v24_read_text(path)
+        if text is None:
+            return "skip"
+        if self.V24_DSHMARKET_MARKER in text:
+            return "ok"
+        marker = "export function refuseUnadmitted(request, response)"
+        start = text.find(marker)
+        if start < 0:
+            return "skip"
+        brace = text.find("{", start)
+        if brace < 0:
+            return "skip"
+        end = self._v24_find_block_end(text, brace)
+        if end < 0:
+            return "fail"
+        new_text = text[:start] + self.V24_REFUSE_UNADMITTED + text[end + 1:]
+        self._v24_backup(path)
+        return "patched" if self._v24_write_text(path, new_text) else "fail"
+
+    def _v24_patch_dsh_rewind(self, profile=DEFAULT_PROFILE):
+        """dsh-rewind: ctx 未 inject 的属性访问会抛异常, 用 try/catch 兜底。"""
+        path = os.path.join(self._v24_profile_dir(profile), "node_modules", "dsh-rewind", "lib", "client.js")
+        if not os.path.exists(path):
+            return "skip"
+        text = self._v24_read_text(path)
+        if text is None:
+            return "skip"
+        if 'conversationEvents = ctx.get("conversationEvents");' in text and "} catch {" in text:
+            return "ok"
+        pattern = re.compile(r'(?m)^([ \t]*)const conversationEvents = ctx\.get\("conversationEvents"\) \?\? ctx\.conversationEvents;[ \t]*$')
+        match = pattern.search(text)
+        if not match:
+            return "skip"
+        indent = match.group(1)
+        replacement = "\n".join([
+            indent + "let conversationEvents;",
+            indent + "try {",
+            indent + '  conversationEvents = ctx.get("conversationEvents");',
+            indent + "} catch {",
+            indent + "  conversationEvents = undefined;",
+            indent + "}",
+        ])
+        new_text = text[:match.start()] + replacement + text[match.end():]
+        self._v24_backup(path)
+        return "patched" if self._v24_write_text(path, new_text) else "fail"
+
+    def _v24_check_hyperframes_studio(self, profile=DEFAULT_PROFILE, state=None):
+        """hyperframes-studio 产物必须是 __ModuleLoader__ 注册壳, 否则加载会失败。"""
+        state = state if state is not None else {}
+        hf_warned_key = "hyperframes_studio_warned"
+        bad_files = []
+        bases = [
+            os.path.join(self._v24_profile_dir(profile), "node_modules", "hyperframes-studio"),
+            os.path.join(BASE_DIR, "plugins", "hyperframes-studio"),
+        ]
+        for base in bases:
+            for relative in (("lib", "client.js"), ("assets", "client.js")):
+                candidate = os.path.join(base, *relative)
+                if not os.path.exists(candidate):
+                    continue
+                head = ""
+                try:
+                    with open(candidate, "r", encoding="utf-8", errors="replace") as handle:
+                        head = handle.read(240)
+                except Exception:
+                    continue
+                if "__ModuleLoader__.load" not in head:
+                    bad_files.append(candidate)
+        if not bad_files:
+            return "ok"
+        if state.get(hf_warned_key):
+            return "warn"
+        self.log("提示: 插件 hyperframes-studio 的产物不是 DSH 可识别的注册形态, 该插件将加载失败; "
+                 "请在插件市场把 hyperframes-studio 更新到最新版后重启。受影响文件 %d 个。" % len(bad_files))
+        state[hf_warned_key] = True
+        return "warn"
+
+    # =========================================================================
+    # v25 (2026-12-15): 全屏遮挡 (BootGate) 降级 + preflight 快照写入加固
+    # -------------------------------------------------------------------------
+    # 现象: 打开工作台后整页被「准备工作台」全屏闸门盖住, 主界面点击与指针事件
+    #       全部失效, 每次都要手动点「先进入工作台」才恢复。
+    # 根因: @dsh-workbench/core 的 gateActionOf 把 bridgeIssues 非空 / hostGap /
+    #       diyGap 一律判为 hold, hold 之后 poll 直接停止, 闸门因此永久驻留;
+    #       本机未加载 OpenCLI 桥接扩展, 正好命中这一分支。
+    # 修复: hold 降级为 close —— 环境 ready 或探测失败立即放行, 仅启动初期的
+    #       wait 阶段继续显示进度, 且最多 60 次轮询(约 24 秒)后无条件放行。
+    #       不修改 bridge 探测本身, 扩展未连接仍在控制台留痕。
+    # 附带: preflight.json 用 temp + rename 原子写, Windows 上偶发 EPERM 会让
+    #       整轮探测判成 failed; 这里给写入加 8 次退避重试, 不再把瞬时占用
+    #       放大成 failed 相位。
+    # =========================================================================
+    V25_GATE_FUNC = (
+        "var DSH_V25_GATE_WAITS = 0;\n"
+        "function gateActionOf(snapshot) {\n"
+        "\t// v25: 环境探测只做短暂提示, 不再把整页点击锁死。\n"
+        "\tif (snapshot.phase === \"ready\") return \"close\";\n"
+        "\tif (snapshot.phase === \"failed\") return \"close\";\n"
+        "\tDSH_V25_GATE_WAITS += 1;\n"
+        "\tif (DSH_V25_GATE_WAITS > 60) return \"close\";\n"
+        "\treturn \"wait\";\n"
+        "}"
+    )
+
+    V25_PREFLIGHT_HELPER = (
+        "\nfunction __v25WriteJsonRetry(target, payload) {\n"
+        "    let lastError;\n"
+        "    for (let attempt = 0; attempt < 8; attempt += 1) {\n"
+        "        try {\n"
+        "            writeJsonFile(target, payload);\n"
+        "            return;\n"
+        "        }\n"
+        "        catch (error) {\n"
+        "            lastError = error;\n"
+        "            const until = Date.now() + 20 * (attempt + 1);\n"
+        "            while (Date.now() < until) { }\n"
+        "        }\n"
+        "    }\n"
+        "    console.warn(\"[v25] preflight 快照写入失败: \" + (lastError && lastError.code ? lastError.code : lastError));\n"
+        "}\n"
+    )
+
+    def _v25_core_client_paths(self, profile_dir):
+        """profile 下所有 @dsh-workbench/core 前端产物 (含插件内嵌套副本)。"""
+        import glob as _glob
+        patterns = []
+        for prefix in ("node_modules", os.path.join("node_modules", "*", "node_modules"),
+                       os.path.join("node_modules", "@*", "*", "node_modules")):
+            base = os.path.join(profile_dir, prefix, "@dsh-workbench", "core")
+            patterns.append(os.path.join(base, "dist", "client", "client.body.js"))
+            patterns.append(os.path.join(base, "dist", "client", "index.js"))
+            patterns.append(os.path.join(base, "client.js"))
+        paths = []
+        for pattern in patterns:
+            try:
+                for hit in _glob.glob(pattern):
+                    if hit not in paths and os.path.isfile(hit):
+                        paths.append(hit)
+            except Exception:
+                continue
+        return paths
+
+    def _v25_patch_boot_gate(self, profile=DEFAULT_PROFILE):
+        """把全屏闸门的 hold 判定降级成 close, 只保留启动初期的进度提示。"""
+        profile_dir = self._v24_profile_dir(profile)
+        mark = "function gateActionOf(snapshot) {"
+        patched = 0
+        seen = 0
+        for path in self._v25_core_client_paths(profile_dir):
+            text = self._v24_read_text(path)
+            if not text or mark not in text:
+                continue
+            seen += 1
+            if "DSH_V25_GATE_WAITS" in text:
+                continue
+            start = text.find(mark)
+            brace = text.find("{", start)
+            if start < 0 or brace < 0:
+                continue
+            end = self._v24_find_block_end(text, brace)
+            if end < 0:
+                continue
+            self._v24_backup(path)
+            if self._v24_write_text(path, text[:start] + self.V25_GATE_FUNC + text[end + 1:]):
+                patched += 1
+        if patched:
+            return "patched(%d/%d)" % (patched, seen)
+        return "ok"
+
+    def _v25_patch_preflight_write(self, profile=DEFAULT_PROFILE):
+        """preflight 快照写入加重试, 避免 Windows 上 rename 撞车导致 phase=failed。"""
+        profile_dir = self._v24_profile_dir(profile)
+        import glob as _glob
+        patterns = []
+        for prefix in ("node_modules", os.path.join("node_modules", "*", "node_modules")):
+            patterns.append(os.path.join(profile_dir, prefix, "@dsh-workbench", "adapter-probe",
+                                         "dist", "preflight", "preflight-snapshot.js"))
+        patched = 0
+        seen = 0
+        for pattern in patterns:
+            for path in _glob.glob(pattern):
+                text = self._v24_read_text(path)
+                if not text:
+                    continue
+                seen += 1
+                if "__v25WriteJsonRetry" in text:
+                    continue
+                old = "    writeJsonFile(preflightSnapshotPath(root), {"
+                if old not in text:
+                    continue
+                new_text = text.replace(old, "    __v25WriteJsonRetry(preflightSnapshotPath(root), {", 1)
+                if not new_text.endswith("\n"):
+                    new_text += "\n"
+                new_text += self.V25_PREFLIGHT_HELPER
+                self._v24_backup(path)
+                if self._v24_write_text(path, new_text):
+                    patched += 1
+        if patched:
+            return "patched(%d/%d)" % (patched, seen)
+        return "ok"
+
+    def apply_runtime_hotfixes(self, profile=DEFAULT_PROFILE):
+        """v25: 启动前幂等应用运行时自愈补丁 (供应链白名单/镜像源/市场网关/rewind 注入)。"""
+        try:
+            state = self._v24_state_load()
+            jobs = (
+                ("pnpm-excludes", self._v24_ensure_release_age_excludes),
+                ("npmrc-registry", self._v24_ensure_profile_registry),
+                ("opencli-toolchain-registry", self._v24_ensure_toolchain_registry),
+                ("dshmarket-gate", self._v24_patch_dshmarket),
+                ("dsh-rewind-inject", self._v24_patch_dsh_rewind),
+                ("bootgate-downgrade", self._v25_patch_boot_gate),
+                ("preflight-write-retry", self._v25_patch_preflight_write),
+            )
+            results = []
+            for name, handler in jobs:
+                try:
+                    results.append("%s=%s" % (name, handler(profile)))
+                except Exception as error:
+                    results.append("%s=error(%s)" % (name, error))
+            try:
+                results.append("hyperframes-studio=%s"
+                               % self._v24_check_hyperframes_studio(profile, state))
+            except Exception as error:
+                results.append("hyperframes-studio=error(%s)" % error)
+            try:
+                results.append("user-npmrc=%s" % self._v24_check_user_npmrc(state))
+            except Exception as error:
+                results.append("user-npmrc=error(%s)" % error)
+            if any(("patched" in item) or ("warn" in item) or ("error" in item) for item in results):
+                self.log("v25 自愈补丁: " + ", ".join(results))
+            self._v24_state_save(state)
+            return results
+        except Exception as error:
+            self.log("v25 自愈补丁执行异常: %s" % error)
+            return []
+
     def prepare_all(self):
         """一键准备全部环境 (内置 Python + Node + dsh + 内置插件 + 桌面版依赖), 供启动前调用。
         返回内置 Python 是否就绪 (True/False)。Node/dsh 失败会抛异常; 仅 Python 属
         可降级项 —— dsh 服务由 Node 运行, 缺失内置 Python 不影响启动服务, 但 start.bat
         脚本版需要它, 故以布尔返回让调用方能看到"python 失败"而不是假装都装好了。"""
+        self.apply_runtime_hotfixes()
+        # 依赖修复/内置插件安装都要写 profile, 先清孤儿 writer lock 避免 pnpm 写入超时
+        self.heal_profile_writer_locks("准备环境前")
         self.ensure_runtime_dirs()
         self.seed_default_workspace()
         python_ok = self.prepare_python()
@@ -8415,6 +9166,7 @@ class Launcher:
 
     def start_server(self, open_browser=True):
         """启动 dsh web 服务, 可选自动打开浏览器"""
+        self.apply_runtime_hotfixes()
         if self.is_server_running():
             self.log("服务已在运行中, 无需重复启动")
             if open_browser:
@@ -8425,6 +9177,8 @@ class Launcher:
         # 启动失败 (2026-08-18, 需求 #46: 手动点「启动服务」时自动检查并清理)
         port = int(self.config.get("dsh_port", 3080))
         self._cleanup_orphan_dsh(port)
+        # 清理 profile 里的孤儿 writer lock: 0 字节空锁会让之后所有写入永久超时
+        self.heal_profile_writer_locks("启动前")
 
         self._ensure_ui_beacon_server()   # 先启动心跳服务, 使已打开页面的上报能尽早被记录
         self.log("正在准备环境 ...")
@@ -9293,7 +10047,9 @@ class Launcher:
           不用心跳)；网页版用心跳 + 记录的上次打开方式判，已打开则跳过不重复新建。
         """
         self._ensure_ui_beacon_server()
-        if method in ("desktop", "browser"):
+        if method == "both":
+            targets = ["desktop", "browser"]
+        elif method in ("desktop", "browser"):
             targets = [method]
         else:
             targets = resolve_open_targets(self.config)
@@ -13277,6 +14033,15 @@ def run_silent_install(progress_file, port=None, with_desktop=False):
 # ---------------------------------------------------------------------------
 HEADLESS_SPLASH_TIMEOUT = 180            # 秒: 超过该时长仍未就绪则判定启动超时
 HEADLESS_PLUGIN_SYNC_GRACE = 600         # 秒: 插件同步/依赖安装阶段的额外预算 (实测首启 pnpm 装十余个插件耗时 385s, 远超 180s 总预算)
+# v23 (2026-12-03): 首启准备环境(下载 Node + npm 安装 dsh 本体, 实测 2 分钟起步, 慢网更久)的预算。
+# 安装完成页若同时拉起桌面端与网页版, 后启动的实例拿不到单实例锁, 会进"等待已运行进程"分支;
+# 旧实现直接 wait_ready() 固定等 SERVER_READY_TIMEOUT(120s), 等的人必然先超时并弹
+# 「等待已运行的启动进程超时」, 点重试又再起一个进程, 越点越乱。
+HEADLESS_FIRST_PREPARE_BUDGET = 2400     # 秒: 首个实例准备运行环境(npm 装 dsh/插件)的宽限时长
+HEADLESS_PEER_WAIT_MAX = 7200            # 秒: 等待另一个启动进程就绪的绝对上限
+HEADLESS_PROGRESS_INTERVAL = 2           # 秒: 启动进度心跳写入间隔
+HEADLESS_PROGRESS_STALE = 30             # 秒: 心跳超过该时长未更新则不再展示对方的阶段文案
+HEADLESS_PROGRESS_FILE = os.path.join(RUNTIME_DIR, "launcher_progress.json")
 HEADLESS_SPLASH_WIDTH = 386
 HEADLESS_SPLASH_HEIGHT = 178
 # 2026-11-30 v13 需求①: 顶部「D版兄弟专用」角标属历史定制残留, 已从闪屏移除;
@@ -14667,9 +15432,184 @@ def _run_headless_splash(state, worker):
     return window.run()
 
 
-def _relaunch_headless_start():
-    """失败后点击「重试」: 释放互斥量并重新拉起一次 --start (完整重走启动流程)。"""
+# ---------------------------------------------------------------------------
+# v23 (2026-12-03) 启动进度心跳与「等待另一个启动进程」的正确姿势
+# 背景: 安装完成页同时勾选桌面客户端版 + 网页版时, 会同时起两个启动进程; 后起的那个拿不到
+# 单实例锁, 只能等前一个把服务拉起来。旧实现是一句 app.wait_ready(port)(固定 120s),
+# 而首启要下载 Node、npm 安装 dsh 本体(实测 2 分钟起步), 等待者必然先超时, 弹出
+# 「等待已运行的启动进程超时」; 用户点重试又起一个新进程, 于是越点越乱。
+# ---------------------------------------------------------------------------
+_HEADLESS_PROGRESS_STOP = threading.Event()
+
+
+def _write_headless_progress(stage):
+    """把当前启动阶段写入 runtime launcher_progress.json, 供并发的另一个启动器读取。"""
+    try:
+        os.makedirs(RUNTIME_DIR, exist_ok=True)
+        payload = {"pid": os.getpid(), "ts": time.time(), "stage": str(stage or "")}
+        temp_path = HEADLESS_PROGRESS_FILE + ".tmp"
+        with open(temp_path, "w", encoding="utf-8") as file_handle:
+            json.dump(payload, file_handle, ensure_ascii=False)
+        os.replace(temp_path, HEADLESS_PROGRESS_FILE)
+    except Exception:
+        pass                       # 心跳失败绝不影响启动
+
+
+def _read_headless_progress():
+    """读取进度心跳 (pid/ts/stage); 文件缺失或损坏返回 {}。"""
+    try:
+        with open(HEADLESS_PROGRESS_FILE, "r", encoding="utf-8") as file_handle:
+            data = json.load(file_handle)
+        return data if isinstance(data, dict) else {}
+    except Exception:
+        return {}
+
+
+def _start_headless_progress_beacon(state):
+    """启动进度心跳线程: 每 HEADLESS_PROGRESS_INTERVAL 秒刷一次当前阶段。"""
+    _HEADLESS_PROGRESS_STOP.clear()
+
+    def beat():
+        while not _HEADLESS_PROGRESS_STOP.is_set():
+            try:
+                status = state.status_of()[0]
+            except Exception:
+                status = ""
+            _write_headless_progress(status)
+            _HEADLESS_PROGRESS_STOP.wait(HEADLESS_PROGRESS_INTERVAL)
+
+    thread = threading.Thread(target=beat, name="dsh-headless-progress")
+    thread.daemon = True
+    thread.start()
+    return thread
+
+
+def _stop_headless_progress_beacon():
+    """停掉心跳线程 (不删文件, 靠 ts 自然过期, 避免误删别的进程写的心跳)。"""
+    _HEADLESS_PROGRESS_STOP.set()
+
+
+def _try_takeover_headless_mutex():
+    """用互斥量做权威判断: 对方启动进程还在不在。
+
+    进程退出时系统会自动释放它持有的互斥量, 所以本实例先关掉自己那份同名句柄再重新创建:
+      - 创建到 ERROR_ALREADY_EXISTS -> 还有别的启动进程活着, 返回 False;
+      - 创建成功(第一个)           -> 对方已经不在了, 本实例接管启动, 返回 True。
+    必须先关自己的句柄, 否则 CreateMutexW 永远返回 ALREADY_EXISTS, 判断恒为 False。
+    """
     global _HEADLESS_MUTEX_HANDLE
+    old_handle = _HEADLESS_MUTEX_HANDLE
+    if old_handle:
+        try:
+            ctypes.windll.kernel32.CloseHandle(old_handle)
+        except Exception:
+            pass
+        _HEADLESS_MUTEX_HANDLE = None
+    new_handle, is_first = _acquire_single_instance(
+        SINGLE_INSTANCE_MUTEX + _HEADLESS_MUTEX_SUFFIX)
+    _HEADLESS_MUTEX_HANDLE = new_handle
+    return bool(is_first)
+
+
+def _wait_existing_headless(app, state, port, open_browser, opening_text):
+    """等另一个启动进程把服务拉起来 (v23 重写, 取代固定 wait_ready)。
+
+    做法: 边等边看对方的进度心跳, 只要对方还在推进就一直等下去 (提示窗会自动切到
+    友好的「仍在等待」面板, 不判失败); 一旦对方进程真的没了 (互斥量被系统释放) 就返回
+    "dead", 让调用方直接接管启动。
+
+    Returns:
+        "ready"   服务已就绪, 界面已打开
+        "dead"    对方启动进程已退出且服务没起来, 调用方接管
+        "timeout" 等满 HEADLESS_PEER_WAIT_MAX 仍无结果
+    """
+    started_at = time.time()
+    last_stage = None
+
+    def _try_open_if_ready():
+        try:
+            if app.port_open(port) and app._frontend_ready(port):
+                state.set_status(opening_text)
+                open_browser()
+                state.set_done(opening_text)
+                return True
+        except Exception as error:
+            print("探测服务就绪状态异常 (继续等待): %s" % error, flush=True)
+        return False
+
+    while True:
+        if _try_open_if_ready():
+            return "ready"
+        if not _try_takeover_headless_mutex():
+            # 对方还在跑: 顺着它的进度更新文案, 不设死线
+            progress = _read_headless_progress()
+            stage = str(progress.get("stage") or "").strip()
+            try:
+                age = time.time() - float(progress.get("ts") or 0)
+            except Exception:
+                age = 999999
+            if stage and age <= HEADLESS_PROGRESS_STALE and stage != last_stage:
+                last_stage = stage
+                print("另一个启动进程正在: %s" % stage, flush=True)
+            hint = stage if (stage and age <= HEADLESS_PROGRESS_STALE) else "正在准备运行环境"
+            waited = int(time.time() - started_at)
+            state.set_status(
+                "已有一个启动进程正在准备运行环境（%s），本窗口会等它完成，已等待 %d 秒"
+                % (hint, waited))
+            # 对方还活着就一直顺延提示窗预算: 超时只会切成「仍在等待」面板, 不会判失败
+            state.extend_deadline(HEADLESS_PEER_WAIT_MAX)
+            if waited > HEADLESS_PEER_WAIT_MAX:
+                print("等待另一个启动进程超过 %d 秒, 放弃等待" % HEADLESS_PEER_WAIT_MAX, flush=True)
+                return "timeout"
+            time.sleep(HEADLESS_PROGRESS_INTERVAL)
+            continue
+        # 拿到锁 = 对方进程已经退出; 服务可能刚好起来, 再确认一次
+        if _try_open_if_ready():
+            return "ready"
+        print("之前的启动进程已退出, 由本进程接管启动", flush=True)
+        return "dead"
+
+
+def _notify_headless_retry_pending():
+    """重试时发现另一个启动进程仍在准备环境: 明确告知用户, 免得以为点了没反应。"""
+    try:
+        ctypes.windll.user32.MessageBoxW(
+            None,
+            "另一个启动进程仍在准备运行环境（首次启动需要下载并安装 Node 与 dsh 组件，"
+            "耗时较长）。\n\n请稍等 1~2 分钟，服务就绪后会自动打开界面；也可以稍后双击"
+            "安装目录里的「启动 DSH 网页版」。",
+            "DeepSeek Harness", 0x40)
+    except Exception:
+        pass
+
+
+def _relaunch_headless_start():
+    """失败后点击「重试」。
+
+    v23 (2026-12-03): 不再无脑拉起新进程 —— 那样会和仍在准备环境的启动进程互等,
+    越点越乱。现在分三种情况:
+      1. 服务其实已经就绪 -> 直接打开界面, 不做重启;
+      2. 另一个启动进程还活着(互斥量仍被占用) -> 不重复拉起, 明确提示用户稍等;
+      3. 确实没人在跑 -> 释放互斥量并重新拉起一次 (沿用原参数, 无参数则 --start)。
+    """
+    global _HEADLESS_MUTEX_HANDLE
+    # 1) 服务已就绪: 直接开界面, 不重启
+    try:
+        probe = Launcher()
+        probe_port = int(probe.config.get("dsh_port", 3080))
+        if probe.port_open(probe_port) and probe._frontend_ready(probe_port):
+            print("服务其实已经就绪, 直接打开界面 (无需重启)", flush=True)
+            url = probe._web_auth_url("http://127.0.0.1:%d" % probe_port)
+            persist_web_token(probe, token_from_url(url), url)
+            probe.open_ui(force=True)
+            return True
+    except Exception as error:
+        print("重试前检查服务状态异常 (忽略): %s" % error, flush=True)
+    # 2) 另一个启动进程还活着: 别再造一个
+    if not _try_takeover_headless_mutex():
+        print("另一个启动进程仍在准备运行环境, 本次重试不重复拉起 (请稍等)", flush=True)
+        _notify_headless_retry_pending()
+        return False
     if _HEADLESS_MUTEX_HANDLE:
         try:
             ctypes.windll.kernel32.CloseHandle(_HEADLESS_MUTEX_HANDLE)
@@ -14826,7 +15766,11 @@ def run_headless_start(open_method=None):
     port = int(app.config.get("dsh_port", 3080))
     # 打开方式并列 (2026-11-30): 传了 desktop/browser 就按指定的开; 否则按配置里的
     # 并列开关解析——两个都勾就两个界面都打开。
-    if open_method in ("desktop", "browser"):
+    if open_method == "both":
+        # v23: 安装完成页两个界面都勾选时只拉一个进程, 由它两个都打开,
+        # 从根上避免装完同时起两个启动器互相等锁
+        headless_targets = ["desktop", "browser"]
+    elif open_method in ("desktop", "browser"):
         headless_targets = [open_method]
     else:
         headless_targets = resolve_open_targets(app.config)
@@ -14849,8 +15793,11 @@ def run_headless_start(open_method=None):
         url = app._web_auth_url("http://127.0.0.1:%d" % port)
         persist_web_token(app, token_from_url(url), url)
         # method=None 时由 open_ui 按配置里的并列开关逐个打开 (可能是两个都开)
-        app.open_ui(force=True,
-                    method=open_method if open_method in ("desktop", "browser") else None)
+        if open_method == "both":
+            app.open_ui(force=True, method="both")
+        else:
+            app.open_ui(force=True,
+                        method=open_method if open_method in ("desktop", "browser") else None)
         print("界面地址: %s" % url, flush=True)
         if app.config.get("dsh_host", "127.0.0.1") == "0.0.0.0":
             for lan_ip in app.lan_addresses():
@@ -14869,53 +15816,65 @@ def run_headless_start(open_method=None):
 
     state = _HeadlessSplashState()
 
+    def _full_start():
+        """首个实例(或接管后)的真正启动: 版本检查 -> 同步插件 -> 起服务 -> 打开界面。"""
+        # 启动前自动检查 dsh 版本: 超时/网络失败/已最新都静默跳过, 绝不阻断启动
+        state.extend_deadline(HEADLESS_SPLASH_TIMEOUT)
+        try:
+            upgraded = _headless_auto_update(app, state)
+        except Exception as error:
+            upgraded = False
+            print("启动期版本检查异常 (忽略): %s" % error, flush=True)
+        if upgraded:
+            state.extend_deadline(HEADLESS_SPLASH_TIMEOUT)
+        # 绿色版更新后自动同步一次内置插件 (与 GUI 行为一致)
+        # 首启插件同步耗时可达数十秒甚至数分钟, 必须顺延超时预算,
+        # 否则会烧光总预算后误判"启动超时"(2026-11-30 实测首启必失败)
+        state.extend_deadline(HEADLESS_PLUGIN_SYNC_GRACE)
+        state.set_status("正在同步内置插件")
+        try:
+            sync_result = app.run_post_update_bundled_sync()
+            if sync_result:
+                print("内置插件同步: 新装 %d 个, 更新 %d 个, 失败 %d 个"
+                      % (len(sync_result["new"]), len(sync_result["updated"]),
+                         len(sync_result["failed"])), flush=True)
+        except Exception as error:
+            print("内置插件同步失败 (不阻断启动): %s" % error, flush=True)
+        # v23: 首启要下载 Node 并 npm 安装 dsh 本体 (实测 2 分钟起步, 慢网更久),
+        # 单独给足预算并明示阶段, 避免被 180s 总预算判成"启动超时"
+        state.extend_deadline(HEADLESS_FIRST_PREPARE_BUDGET)
+        state.set_status("正在准备运行环境(下载 Node 与 dsh 组件, 首次启动较慢)")
+        started = app.start_server(open_browser=False)
+        app._ensure_ui_beacon_server()
+        state.set_status("正在等待服务就绪")
+        if not app.wait_ready(port):
+            state.set_failed("启动没有完成：服务没有在预期时间内响应")
+            print("服务启动后未能就绪, 请查看日志 %s" % LOG_FILE, flush=True)
+            return
+        state.set_status(opening_text)
+        open_browser()
+        state.keepalive = bool(started and app.server_process is not None)
+        state.set_done(opening_text)
+
     def worker():
         try:
-            import traceback as _traceback
             if not is_first:
-                state.set_status("检测到已有一个启动进程，正在等待其就绪")
-                if app.wait_ready(port):
-                    state.set_status(opening_text)
-                    open_browser()
-                    state.set_done(opening_text)
-                else:
-                    state.set_failed("等待已运行的启动进程超时")
-                return
-            # 启动前自动检查 dsh 版本: 超时/网络失败/已最新都静默跳过, 绝不阻断启动
-            state.extend_deadline(HEADLESS_SPLASH_TIMEOUT)
+                # v23: 不再固定等 120s 判死, 而是按对方进度心跳持续等待;
+                # 对方进程真的退出后由本实例接管启动。
+                outcome = _wait_existing_headless(app, state, port, open_browser, opening_text)
+                if outcome == "ready":
+                    return
+                if outcome == "timeout":
+                    state.set_failed("等待已运行的启动进程超时：另一个启动进程长时间没有进展")
+                    print("等待另一个启动进程超时, 请稍后重试或手动运行「启动 DSH 网页版」",
+                          flush=True)
+                    return
+                state.set_status("之前的启动进程已退出，正在重新启动")
+            _start_headless_progress_beacon(state)
             try:
-                upgraded = _headless_auto_update(app, state)
-            except Exception as error:
-                upgraded = False
-                print("启动期版本检查异常 (忽略): %s" % error, flush=True)
-            if upgraded:
-                state.extend_deadline(HEADLESS_SPLASH_TIMEOUT)
-            # 绿色版更新后自动同步一次内置插件 (与 GUI 行为一致)
-            # 首启插件同步耗时可达数十秒甚至数分钟, 必须顺延超时预算,
-            # 否则会烧光总预算后误判"启动超时"(2026-11-30 实测首启必失败)
-            state.extend_deadline(HEADLESS_PLUGIN_SYNC_GRACE)
-            state.set_status("正在同步内置插件")
-            try:
-                sync_result = app.run_post_update_bundled_sync()
-                if sync_result:
-                    print("内置插件同步: 新装 %d 个, 更新 %d 个, 失败 %d 个"
-                          % (len(sync_result["new"]), len(sync_result["updated"]),
-                             len(sync_result["failed"])), flush=True)
-            except Exception as error:
-                print("内置插件同步失败 (不阻断启动): %s" % error, flush=True)
-            state.extend_deadline(HEADLESS_PLUGIN_SYNC_GRACE)
-            state.set_status("正在启动 DSH 服务")
-            started = app.start_server(open_browser=False)
-            app._ensure_ui_beacon_server()
-            state.set_status("正在等待服务就绪")
-            if not app.wait_ready(port):
-                state.set_failed("启动没有完成：服务没有在预期时间内响应")
-                print("服务启动后未能就绪, 请查看日志 %s" % LOG_FILE, flush=True)
-                return
-            state.set_status(opening_text)
-            open_browser()
-            state.keepalive = bool(started and app.server_process is not None)
-            state.set_done(opening_text)
+                _full_start()
+            finally:
+                _stop_headless_progress_beacon()
         except Exception as error:
             import traceback as _traceback
             _traceback.print_exc()
@@ -14981,6 +15940,10 @@ def main():
     if "--start-browser" in args:
         # 静默启动模式(仅网页版): 后台起服务 + 只弹系统浏览器, 不开桌面窗口
         return run_headless_start("browser")
+    if "--start-both" in args:
+        # v23: 安装完成页两个界面都勾选时只拉这一个进程, 由它同时打开桌面窗口和浏览器,
+        # 避免起两个启动进程互相等锁导致「等待已运行的启动进程超时」
+        return run_headless_start("both")
     if "--start" in args:
         # 静默启动模式(按设置里的并列开关来): 勾了哪个开哪个, 两个都勾就两个都开
         return run_headless_start(None)

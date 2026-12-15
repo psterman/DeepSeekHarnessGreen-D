@@ -14,6 +14,20 @@ AIGC:
 本分支基于上游 [LiuJunheng/DeepSeekHarnessGreen](https://github.com/LiuJunheng/DeepSeekHarnessGreen) 派生。
 以下记录本分支自身引入的改动。
 
+## [1.0.61] - 2026-12-15（v25）
+
+### 修复
+
+- **全屏「准备工作台」闸门遮挡**：浏览器扩展未连接（`bridgeIssues`）、`hostGap`、`diyGap` 时，`@dsh-workbench/core` 前端产物里的 `gateActionOf()` 会把判定置为 `hold`，随后轮询停止，全屏遮罩永久驻留并让 `#root` 保持 `inert`，点击、滚动、指针事件全部失效。v25 在 `launcher.py` 的 `apply_runtime_hotfixes()` 中新增 `bootgate-downgrade` 补丁：`phase=ready` 或 `phase=failed` 立即 `close`，其余状态只做 `wait` 提示，最多 60 次轮询（约 24 秒）后无条件 `close`。
+- **`preflight.json` 写入 EPERM 导致整轮探测被判 `failed`**：`@dsh-workbench/adapter-probe` 的 `preflight-snapshot.js` 中 `writeJsonFile(...)` 改为 `__v25WriteJsonRetry(...)`，8 次退避重试（20/40/.../160 ms），彻底失败只记一条 warn，不再把瞬时文件占用放大成 `failed` 相位。
+
+### 说明
+
+- 两处补丁均为运行时自愈，`prepare_all()` 与 `start_server()` 两个入口幂等执行，重复启动不会重复修改；原文件自动备份为 `*.v24bak`，改回扩展名即可回退。
+- 安装包品牌、图标、快捷方式、卸载备份流程与 v24 一致；`runtime\dsh-home` 等用户数据继续从安装包排除，启动后自愈落盘。
+- 浏览器扩展（OpenCLI 桥接）仍需单独加载才能使用依赖登录态的面板，未加载时不再锁死整页。
+- 详细验证过程见 `docs/v25修复说明与验证报告_20261215.md`。
+
 ## [macOS 2.3.0] - 2026-12-13
 
 在 2.2.10 的基础上新增 App 内客户端窗口，同时**保留网页版入口**，两条路并存。
